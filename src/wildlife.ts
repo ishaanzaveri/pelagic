@@ -1,3 +1,4 @@
+import { blood } from "./blood";
 import { RedirectChallenge } from "./challenge";
 import * as T from "three";
 import { animal, model, species, type Species } from "./models";
@@ -41,7 +42,8 @@ class Animal {
   phase = rng() * tau;
   goal = new V();
   nose = new V();
-  rest = 0;
+  visit = 0;
+  steering = new V();
   constructor(
     public rig: ReturnType<typeof animal>,
     public kind: Species,
@@ -116,11 +118,43 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     add(5, 1.13, 5, -3.7, -16, 0.48),
     add(5, 1.22, -9, -5.2, -36, 0.52),
   ];
+  // The passing filter feeder never participates in the redirect challenge.
+  const visitor = add(6, 8.6, 0, -10, -320, 1.55);
+  visitor.cooldown = Math.random() < 0.12 ? 18 : 180 + Math.random() * 420;
+  visitor.rig.group.visible = false;
+  visitor.side = Math.random() < 0.5 ? 1 : -1;
+  function passage(dt: number) {
+    if (visitor.visit > 0) {
+      visitor.visit -= dt;
+      if (visitor.visit <= 0) {
+        if (visitor.p.distanceTo(player.p) < 55) visitor.visit = 5;
+        else {
+          visitor.rig.group.visible = false;
+          visitor.cooldown = 360 + Math.random() * 540;
+          visitor.p.copy(visitor.home);
+          visitor.side = Math.random() < 0.5 ? 1 : -1;
+        }
+      }
+      return;
+    }
+    visitor.cooldown -= dt;
+    if (visitor.cooldown > 0 || player.p.z > -50 || player.p.y < -36) return;
+    const side = visitor.side;
+    const z = Math.min(-68, player.p.z - 7);
+    const y = Math.min(-5, player.p.y - 1);
+    visitor.p.set(player.p.x - 48 * side, y, z);
+    visitor.yaw = (side * Math.PI) / 2;
+    visitor.pitch = visitor.turn = 0;
+    visitor.steering.set(side, 0, 0);
+    visitor.goal.set(player.p.x + 180 * side, y, z);
+    visitor.visit = 76;
+  }
   const hero = animal(templates[0], species[0], 4.7);
   scene.add(hero.group);
   const group = new T.Group();
   scene.add(group);
   for (const a of all) group.add(a.rig.group);
+  const plume = blood(scene);
   const challenge = new RedirectChallenge();
   let candidate: Animal | null = null,
     touch: Animal | null = null,
@@ -150,6 +184,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     candidate = null;
   }
   function disengage() {
+    plume.advance(4);
     for (const a of all)
       if (a.shark && a.mode !== "cruise") {
         a.change("retreat");
@@ -177,28 +212,59 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
   function behavior(a: Animal, dt: number, t: number, d: number) {
     const { goal, p, mode, age, id } = a;
     if (!a.shark) {
+      if (a === visitor) return;
+      a.cooldown -= dt;
+      a.visit = Math.max(0, a.visit - dt);
       if (a === whale) {
-        goal.set(
-          105 * cos(t * 0.018 + 0.34),
-          -11 + 9.65 * cos(t * 0.058 - 3.77),
-          -88 + 9 * sin(t * 0.037)
-        );
+        // A broadside pass at the wall. Break away before starting another.
+        if (a.cooldown <= 0 && d < 55 && player.p.z < -52) {
+          a.visit = 34;
+          a.cooldown = 89;
+          a.side = Math.sign(player.p.x - p.x) || 1;
+        }
+        if (a.visit > 0) {
+          const passed = a.side * (p.x - player.p.x) > -6;
+          goal.set(
+            player.p.x + a.side * (passed ? 36 : 6),
+            clamp(player.p.y - 2, -32, -4),
+            Math.min(-77, player.p.z - 10)
+          );
+        } else
+          goal.set(
+            105 * cos(t * 0.018 + 0.34),
+            -11 + 9.65 * cos(t * 0.058 - 3.77),
+            -88 + 9 * sin(t * 0.037)
+          );
       } else if (turtles.includes(a)) {
         if (cos(t * 0.1 + id) > 0.84) goal.y = -0.14;
         else if (p.distanceTo(goal) < 1.6 || goal.y > -0.2) a.roam();
       } else {
         const i = dolphins.indexOf(a);
-        const track = sin(t * 0.052) * 42;
-        goal.set(
-          track + i * 2.3,
-          -2.6 + 2.47 * sin(t * 0.58 + i * 0.7),
-          -49 + 10 * cos(0.105 * t) + i * 2
-        );
-        if (d < 18 && sin(t * 0.17) > 0.14)
+        if (a.cooldown <= 0 && d < 44 && player.p.y > -20) {
+          a.visit = 25 + i * 2;
+          a.cooldown = 56 + i * 3;
+        }
+        if (a.visit > 0 && player.p.y > -23) {
+          // Fall into formation alongside a moving diver and orbit at rest.
+          const swimming = player.velocity.length() > 0.75;
+          const theta = swimming
+            ? player.bearing + (i % 2 ? -1 : 1) * 1.18
+            : Math.atan2(p.x - player.p.x, player.p.z - p.z) + 0.87;
           goal
             .copy(player.p)
-            .addScaledVector(player.velocity, 2)
-            .add(new V(i * 2 - 3, 1.6, -3 - i));
+            .addScaledVector(player.velocity, 1.6)
+            .addScaledVector(direction(theta), (swimming ? 4 : 7.5) + i * 0.81);
+          goal.y = clamp(
+            player.p.y + 0.9 * sin(t * 0.94 + i * 2.3),
+            -20,
+            -0.65
+          );
+        } else
+          goal.set(
+            sin(t * 0.052) * 42 + i * 2.3,
+            -2.6 + 2.47 * sin(t * 0.58 + i * 0.7),
+            -49 + 10 * cos(0.105 * t) + i * 2
+          );
       }
       return;
     }
@@ -216,9 +282,9 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         a.roam();
         a.age = 0;
       }
-      if (a.cooldown <= 0 && d < 21) {
+      if (a.cooldown <= 0 && d < (id >= 3 ? 31 : 21)) {
         a.cooldown = 6 + rng() * 8;
-        if (rng() < a.interest * prefs.curiosity * (id >= 3 ? 0.39 : 1)) {
+        if (rng() < (id >= 3 ? 0.96 : a.interest) * prefs.curiosity) {
           a.change("investigate");
           a.side = rng() > 0.5 ? 1 : -1;
         }
@@ -230,7 +296,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         .copy(player.p)
         .addScaledVector(direction(bearing), mode === "circle" ? 6 : 4.5);
       goal.y = Math.min(-1, goal.y - 0.34);
-      if (d > 30 || age > 16) a.change("retreat");
+      if (d > 36 || age > 20) a.change("retreat");
       else if (age > (mode === "circle" ? 6 : 2.8) && d < 11) {
         if (
           rng() <
@@ -238,7 +304,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
             ? a.persistence
             : id < 3
             ? 0.68 + a.confidence
-            : 0.28 + a.confidence)
+            : 0.75 + a.confidence)
         ) {
           a.change("approach");
         } else a.change(mode === "circle" ? "retreat" : "circle");
@@ -270,6 +336,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         }
       } else if (nose < 0.94 || age > 1.6 || nose > 3.4) {
         if (nose < 0.94 && !prefs.peaceful) {
+          plume.hit(player.p, a.nose);
           player.hurt = 1;
           player.health -= 20;
           player.velocity.addScaledVector(direction(a.yaw, a.pitch), 0.86);
@@ -310,16 +377,16 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     group.visible = true;
     hero.group.visible = false;
     if (candidate && !prefs.curiosity) disengage();
+    passage(dt);
+    plume.advance(dt);
     if (challenge.advance(dt)) miss();
 
     for (const a of all) {
       const { p, goal, length, rig } = a,
         d = p.distanceTo(player.p);
+      if (a === visitor && a.visit <= 0) continue;
       rig.group.visible = d < 85 * prefs.clarity;
-      a.rest += dt;
-      if (d > 55 && a.rest < 0.14) continue;
-      const step = a.rest * (a.mode === "close" ? 0.26 : 1);
-      a.rest = 0;
+      const step = dt * (a.mode === "close" ? 0.26 : 1);
       a.age += step;
       const heading = direction(a.yaw, a.pitch);
       a.nose.copy(p).addScaledVector(heading, length * 0.49);
@@ -334,21 +401,33 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
           0.46
         );
       const probe = a.nose.clone().addScaledVector(heading, 1.3);
-      const clearance = a === whale ? 2.6 : a.shark ? 0.96 : 0.53;
-      if (probe.y < floor(probe.x, probe.z) + clearance) steer.y += 1.1;
+      const clearance =
+        a === whale
+          ? 2.6
+          : a === visitor
+          ? 1.7
+          : a.shark
+          ? Math.min(0.96, a.length * 0.26)
+          : 0.53;
+      steer.y += clamp(
+        floor(probe.x, probe.z) + clearance + 0.6 - probe.y,
+        0,
+        1.1
+      );
       for (const b of nearby(probe)) {
         const delta = probe
           .clone()
           .sub(b.p)
           .divide(b.r.clone().addScalar(clearance));
-        if (delta.length() < 1.45)
-          steer.addScaledVector(delta.normalize(), 1.6);
+        const weight = clamp((1.45 - delta.length()) * 3, 0, 1.6);
+        if (weight) steer.addScaledVector(delta.normalize(), weight);
       }
       for (const other of all) {
         if (other === a || p.distanceToSquared(other.p) > 100) continue;
         const diff = a.nose.clone().sub(other.p);
         const sep = a.space + other.length * 0.42;
-        if (diff.length() < sep) steer.addScaledVector(diff.normalize(), 1.5);
+        const push = clamp((sep - diff.length()) * 2, 0, 1.5);
+        if (push) steer.addScaledVector(diff.normalize(), push);
       }
       if (
         !close &&
@@ -358,7 +437,25 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         a.nose.distanceTo(player.p) < 2.1
       )
         steer.addScaledVector(a.nose.clone().sub(player.p).normalize(), 1.2);
-      const rate = a === whale ? 0.23 : away ? 1.18 : a.shark ? 0.62 : 1.25;
+      // Filter discontinuous avoidance cues, keeping a lunge responsive.
+      if (!a.shark) {
+        a.steering.lerp(steer, 1 - Math.exp(-step * 4.6));
+        steer.copy(a.steering);
+      }
+      const rate =
+        a === whale
+          ? 0.23
+          : a === visitor
+          ? 0.32
+          : away
+          ? 1.18
+          : a.shark
+          ? a.mode === "approach"
+            ? 1.1
+            : 0.72
+          : turtles.includes(a)
+          ? 0.68
+          : 1.25;
       const err = angle(Math.atan2(steer.x, -steer.z) - a.yaw);
       a.turn = damp(a.turn, clamp(err * 1.7, -rate, rate), 3.2, step);
       a.yaw += a.turn * step;
@@ -382,13 +479,13 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         step
       );
       p.addScaledVector(direction(a.yaw, a.pitch), step * a.speed);
-      collide(p, clearance);
+      collide(p, clearance, true);
 
       // Keep the entire longitudinal axis clear of reef and swimmer.
       const forward = direction(a.yaw, a.pitch);
       for (const k of [-0.37, 0.38]) {
         const point = p.clone().addScaledVector(forward, length * k);
-        p.add(collide(point, clearance * 0.64));
+        p.add(collide(point, clearance * 0.64, true));
       }
       // Resolve the closest point on a capsule to protect the mid-body too.
       const along = clamp(
@@ -403,13 +500,18 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       const penetration = length * 0.103 + 0.3 - awayFromDiver.length();
       if (penetration > 0)
         p.addScaledVector(awayFromDiver.normalize(), penetration);
-      p.y = Math.min(p.y, a.shark ? -0.82 : a === whale ? -1.45 : -0.13);
+      p.y = Math.min(
+        p.y,
+        a.shark ? -0.82 : a === whale || a === visitor ? -1.45 : -0.13
+      );
       if (!rig.group.visible) continue;
       rig.group.rotation.set(-a.pitch, Math.PI - a.yaw, a.turn * 0.21, "YXZ");
       a.phase +=
         step *
         (a === whale
           ? 0.79
+          : a === visitor
+          ? 1.48
           : turtles.includes(a)
           ? 1.63
           : 1.32 + 1.47 * a.speed);
@@ -432,6 +534,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     disengage,
     all,
     whale,
+    visitor,
     dolphins,
     get near() {
       return !!candidate;

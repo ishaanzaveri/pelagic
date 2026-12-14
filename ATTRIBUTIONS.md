@@ -16,6 +16,7 @@ Mint created these static meshes and their embedded textures with Mint Modeler a
 - [table-coral](https://mint.gg/free-3d-models/table-coral)
 - [tiger-shark](https://mint.gg/free-3d-models/tiger-shark)
 - [tube-sponge](https://mint.gg/free-3d-models/tube-sponge)
+- [whale-shark](https://mint.gg/free-3d-models/whale-shark)
 
 ## Terrain
 

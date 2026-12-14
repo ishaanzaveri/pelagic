@@ -1,3 +1,4 @@
+import spots from "./spots.glsl?raw";
 import tiger from "./tiger.glsl?raw";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -23,6 +24,7 @@ export const species = [
   "bottlenose-dolphin",
   "humpback-whale",
   "green-sea-turtle",
+  "whale-shark",
 ] as const;
 export type Species = (typeof species)[number];
 
@@ -84,21 +86,26 @@ export function animal(template: Model, kind: Species, size: number) {
     objectNormal=normalize(objectNormal);`
         );
   };
-  if (kind === "tiger-shark") {
+  const striped = kind === "tiger-shark";
+  const spotted = kind === "whale-shark";
+  if (striped || spotted) {
     const base = patch;
     const markings: Patch = (s) => {
       base(s);
       s.vertexShader =
-        "#define TIGER\nvarying vec3 skin;\n" +
+        (striped ? "#define TIGER\n" : "") +
+        "varying vec3 skin;\n" +
         s.vertexShader.replace(
           "vec3 transformed=pose(position);",
           "skin=position;vec3 transformed=pose(position);"
         );
       s.fragmentShader = s.fragmentShader
-        .replace("void main() {", tiger + "\nvoid main() {")
+        .replace("void main() {", (striped ? tiger : spots) + "\nvoid main() {")
         .replace(
           "#include <map_fragment>",
-          "#include <map_fragment>\n tiger(diffuseColor.rgb);"
+          "#include <map_fragment>\n " +
+            (striped ? "tiger" : "spots") +
+            "(diffuseColor.rgb);"
         );
     };
     immerse(mat, kind, markings);
@@ -106,7 +113,7 @@ export function animal(template: Model, kind: Species, size: number) {
   mat.metalness = 0;
   mat.roughness = 0.62;
   mat.normalScale.setScalar(0.68);
-  if (kind !== "tiger-shark") immerse(mat, kind, patch);
+  if (!striped && !spotted) immerse(mat, kind, patch);
   mesh.customDepthMaterial = new T.MeshDepthMaterial({
     depthPacking: T.RGBADepthPacking,
   });

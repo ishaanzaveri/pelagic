@@ -22,6 +22,8 @@ try {
   });
   await page.goto("http://127.0.0.1:5173/?inspect");
   await page.waitForFunction(() => !!window.simulation);
+  // Keep the random visitor out of unrelated scenes.
+  await page.evaluate(() => (window.simulation.fauna.visitor.cooldown = 999));
   const step = (n) => page.evaluate((n) => window.simulation.step(n), n);
   const key = (k) => page.keyboard.press(k);
   const state = () =>
@@ -179,6 +181,7 @@ try {
   await step(7);
   await page.keyboard.up("e");
   await step(1);
+  await step(20);
   await shot("bite");
   assert.equal(await health(), 80);
   await step(680);
@@ -330,6 +333,100 @@ try {
   console.log("Blade clearance", collisions);
   for (const { before, after } of collisions)
     assert.ok(before < 0 && after >= 0);
+  // Exercise the wildlife's own steering and encounter logic.
+  const visits = await page.evaluate(() => {
+    const { state: s, fauna: f, step } = window.simulation;
+    f.disengage();
+    s.dive.launch();
+    s.dive.gear = "scuba";
+    s.p.set(0, -8, -101);
+    s.velocity.set(0, 0, 0);
+    s.yaw = s.bearing = s.pitch = 0;
+    const v = f.visitor;
+    v.cooldown = 0;
+    v.side = 1;
+    const whale = f.whale;
+    whale.p.set(-31, -10, -112);
+    whale.yaw = Math.PI / 2;
+    whale.cooldown = 0;
+    const dolphin = f.dolphins[0];
+    dolphin.p.set(15, -7, -104);
+    dolphin.yaw = -Math.PI / 2;
+    dolphin.cooldown = 0;
+    step(1);
+    const active = [v, whale, dolphin].map((a) => a.visit > 0);
+    step(240);
+    return {
+      active,
+      pod: dolphin.p.distanceTo(s.p),
+      whale: whale.p.distanceTo(s.p),
+    };
+  });
+  console.log("Wildlife visits", visits);
+  assert.ok(
+    visits.active.every(Boolean) && visits.pod < 11 && visits.whale < 30
+  );
+  await page.evaluate(() => {
+    const { state: s, fauna: f } = window.simulation;
+    const delta = f.dolphins[0].p.clone().sub(s.p);
+    s.yaw = Math.atan2(delta.x, -delta.z);
+    s.free = true;
+    s.pitch = -0.14;
+  });
+  await step(1);
+  await shot("pod");
+  await page.evaluate(() => (window.simulation.state.free = false));
+  await step(1574);
+  const visitor = await page.evaluate(() => {
+    const { fauna: f, state: s } = window.simulation;
+    return {
+      d: f.visitor.p.distanceTo(s.p),
+      attacks: f.visitor.shark,
+      p: f.visitor.p.toArray(),
+    };
+  });
+  console.log("Whale shark", visitor);
+  assert.ok(visitor.d < 19 && !visitor.attacks);
+  await view(
+    "visitor",
+    [visitor.p[0], visitor.p[1] + 1.8, visitor.p[2] + 5.7],
+    0,
+    -0.25
+  );
+  for (const id of [3, 5]) {
+    const pass = await page.evaluate((id) => {
+      const { state: s, fauna: f, step } = window.simulation;
+      f.disengage();
+      s.p.set(0, -6, -125);
+      s.velocity.set(0, 0, 0);
+      const a = f.all[id];
+      a.change("cruise");
+      a.cooldown = 0;
+      a.p.set(0, -6, -134);
+      a.yaw = Math.PI;
+      a.turn = a.pitch = 0;
+      let frames = 0;
+      while (!f.near && frames++ < 90) step(10);
+      return [a.kind, a.mode];
+    }, id);
+    console.log("Close pass", pass);
+    assert.equal(pass[1], "close");
+    await shot(pass[0]);
+  }
+  const motion = await page.evaluate(() => {
+    const { state: s, fauna: f, step } = window.simulation;
+    const turtle = f.all.find((a) => a.kind === "green-sea-turtle");
+    turtle.p.copy(s.p).add(s.p.clone().set(0, 0, -60));
+    const distances = [];
+    for (let i = 0; i < 20; i++) {
+      const old = turtle.p.clone();
+      step(1);
+      distances.push(old.distanceTo(turtle.p));
+    }
+    return [Math.min(...distances), Math.max(...distances)];
+  });
+  console.log("Distant turtle displacement per frame", motion);
+  assert.ok(motion[0] > 0 && motion[1] < 0.02);
   assert.equal(errors.length, 0);
 } finally {
   await browser.close();

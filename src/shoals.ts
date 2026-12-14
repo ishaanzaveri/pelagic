@@ -1,7 +1,7 @@
 import * as T from "three";
 import { immerse } from "./ocean";
 import { collide, floor } from "./terrain";
-import { V, random, tau, type Vec } from "./math";
+import { V, random, tau, angle, damp, type Vec } from "./math";
 import { prefs } from "./swim";
 const rng = random(177),
   { sin, cos } = Math;
@@ -69,6 +69,8 @@ export function shoals(scene: T.Scene) {
         .clone()
         .add(new V(rng() * 4 - 2, rng() * 2 - 1, rng() * 3 - 1.5)),
       v: new V(1, 0, 0),
+      yaw: Math.PI / 2,
+      pitch: 0,
       size: 0.115 + rng() * 0.187,
       c: tint.clone().multiplyScalar(0.51 + rng()),
     }));
@@ -131,9 +133,32 @@ export function shoals(scene: T.Scene) {
         for (const animal of threats)
           avoid(animal.p, animal.length * 0.54 + 0.84);
         a.y += sin(t * 2.6 + p.x) * 0.23;
-        v.lerp(a, dt * 1.63).clampLength(0.18, 1.82);
+        // Limit angular speed even when the flock reverses or a fish stalls.
+        const horizontal = Math.hypot(a.x, a.z);
+        if (horizontal > 0.04) {
+          const error = angle(Math.atan2(a.x, a.z) - f.yaw);
+          f.yaw +=
+            T.MathUtils.clamp(error, -0.72, 0.72) * (1 - Math.exp(-dt * 5));
+        }
+        f.pitch = damp(
+          f.pitch,
+          T.MathUtils.clamp(Math.atan2(a.y, horizontal), -0.85, 0.85),
+          4,
+          dt
+        );
+        const speed = damp(
+          v.length(),
+          T.MathUtils.clamp(a.length(), 0.18, 1.82),
+          1.63,
+          dt
+        );
+        v.set(
+          sin(f.yaw) * cos(f.pitch),
+          sin(f.pitch),
+          cos(f.yaw) * cos(f.pitch)
+        ).multiplyScalar(speed);
         p.addScaledVector(v, dt);
-        collide(p, 0.17);
+        collide(p, 0.17, true);
         p.y = Math.min(-0.28, p.y);
         draw(p, v, f.size, f.c);
       }
