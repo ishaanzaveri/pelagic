@@ -78,7 +78,6 @@ export function ui(
   }
   function pause() {
     keys.clear();
-    challenge.cancelHold();
     mode.paused = true;
     showHUD();
     mode.audio?.pause();
@@ -120,7 +119,7 @@ export function ui(
     ["Look around", "Drag"],
     ["Ascend · Descend", "Space · Ctrl or Q"],
     ["Power kick", "Shift"],
-    ["Redirect shark", "Hold E, release in teal"],
+    ["Redirect shark", "Tap E when prompted"],
     ["Camera distance", "Scroll"],
     ["Free look · HUD", "C · H"],
     ["Pause", "Esc"],
@@ -231,7 +230,7 @@ export function ui(
       mode.hud = !mode.hud;
       showHUD();
     }
-    if (e.code === "KeyE") challenge.press();
+    if (e.code === "KeyE") fauna.redirect();
     if (e.code === "KeyC") {
       state.free = !state.free;
       if (!state.free) {
@@ -245,11 +244,9 @@ export function ui(
   };
   window.onkeyup = (e) => {
     keys.delete(e.code);
-    if (e.code === "KeyE" && !mode.paused) fauna.release();
   };
   window.onblur = () => {
     keys.clear();
-    challenge.cancelHold();
   };
   document.onvisibilitychange = () => {
     if (document.hidden && mode.playing && !mode.paused && !dive.dead) pause();
@@ -290,19 +287,15 @@ export function ui(
     const game = el("challenge");
     game.hidden = !challenge.active;
     if (challenge.active) {
-      game.style.setProperty("--target", challenge.target * 100 + "%");
-      game.style.setProperty("--width", challenge.width * 100 + "%");
-      game.style.setProperty(
-        "--charge",
-        Math.min(100, challenge.charge * 100) + "%"
-      );
-      game.classList.toggle("aligned", challenge.aligned);
-      el("deadline").textContent = challenge.remaining.toFixed(1) + " s";
-      el("action").textContent = challenge.aligned
-        ? "Release E now"
-        : challenge.holding
-        ? "Release E in teal"
-        : "Hold E and release in teal";
+      const { ready, remaining, duration } = challenge;
+      game.classList.toggle("ready", ready);
+      el("warning").hidden = ready;
+      el("redirect").hidden = !ready;
+      if (ready) {
+        game.style.setProperty("--remaining", String(remaining / duration));
+        el("deadline").textContent =
+          (Math.ceil(remaining * 10) / 10).toFixed(1) + " s";
+      }
     }
     hint.hidden = challenge.active || (t > 6 && !challenge.feedback);
     hint.textContent = challenge.feedback

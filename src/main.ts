@@ -20,7 +20,7 @@ async function start() {
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(60, 1, 0.045, 450);
-  const { state, reset, update, onDeck } = swim(scene, camera);
+  const { state, reset, update, onDeck, poseArms } = swim(scene, camera);
   const animals = wildlife(scene, state);
   await loadTerrainMaps();
   const loading = Promise.all([animals, reef(scene)]);
@@ -58,6 +58,7 @@ async function start() {
         hud.orbit(dt);
         update(dt, diveTime);
         fauna.update(dt, diveTime);
+        poseArms(dt, diveTime, state.aim);
         dive.advance(-state.p.y, state.effort, dt);
         if (state.health <= 0) {
           fauna.disengage();

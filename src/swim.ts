@@ -1,9 +1,9 @@
 import * as T from "three";
-import { angle, clamp, damp, direction, V, type Vec } from "./math";
+import { angle, clamp, damp, direction, V } from "./math";
 import { collide, floor } from "./terrain";
 import { Dive, mooringPoint } from "./dive";
 import { bubbles, cycleSeconds } from "./bubbles";
-import { diver } from "./diver";
+import { diver, type Reach } from "./diver";
 export const prefs = {
   quality: 2,
   resolution: 1,
@@ -18,7 +18,8 @@ export const prefs = {
 export const keys = new Set<string>();
 export const held = (...names: string[]) => names.some((x) => keys.has(x));
 export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
-  const { body, animate, equip, regulator, finSamples } = diver(scene);
+  const { body, animate, equip, regulator, finSamples, poseArms, palm } =
+    diver(scene);
   const plume = bubbles(scene);
   const p = body.position,
     velocity = new V();
@@ -26,6 +27,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
   const state = {
     dive,
     finSamples,
+    palm,
     p,
     velocity,
     body,
@@ -34,13 +36,16 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     bearing: 0,
     free: false,
     headingPitch: 0,
-    aim: null as Vec | null,
+    aim: null as Reach | null,
     hurt: 0,
     health: 100,
     effort: 0,
   };
   let tilt = 0,
     roll = 0,
+    twist = 0,
+    orbitOffset = 0,
+    framing = 0,
     distance = prefs.distance;
   function reset() {
     dive.launch();
@@ -55,7 +60,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       hurt: 0,
       aim: null,
     });
-    tilt = roll = 0;
+    tilt = roll = twist = orbitOffset = framing = 0;
     body.rotation.set(0, 0, 0);
   }
   reset();
@@ -70,14 +75,13 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     else state.yaw += steer * dt * 1.45;
     const turn = state.free ? 0 : angle(state.yaw - state.bearing);
     state.bearing += clamp(turn * 4, -3, 3) * dt;
-    const active = forward || !!vertical;
+    const active = !state.aim && (forward || !!vertical);
     state.effort = active ? (fast ? 1 : 0.69) : 0.13;
     const pulse = animate(
       dt,
       t,
       state.effort,
       angle(state.yaw - state.bearing),
-      state.aim,
       state.hurt
     );
     equip(dive.scuba);
@@ -92,7 +96,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
         axis,
         dt * (dive.scuba ? 0.77 : 1) * (fast ? 4.1 : 2.02) * (1 + 0.25 * pulse)
       );
-    const brake = held("KeyS", "ArrowDown");
+    const brake = !!state.aim || held("KeyS", "ArrowDown");
     velocity.multiplyScalar(
       Math.exp(-dt * (brake ? 4 : 0.27 + 0.39 * velocity.length()))
     );
@@ -116,7 +120,15 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       5,
       dt
     );
-    body.rotation.set(tilt, -state.bearing, roll, "YXZ");
+    // Turn into the pass without changing the swimmer's navigation heading.
+    const aim = state.aim;
+    twist = damp(
+      twist,
+      aim ? angle(aim.yaw - aim.side * 0.39 - state.bearing) : 0,
+      aim ? 11 : 4,
+      dt
+    );
+    body.rotation.set(tilt, -state.bearing - twist, roll, "YXZ");
     // Move the whole swimmer out of contact, then slide along the surface.
     // Repeat for corners where moving one blade can press the other into rock.
     const samples = finSamples();
@@ -149,13 +161,27 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       direction(state.bearing, tilt),
       -0.48 * Math.abs(Math.sin(state.pitch))
     );
-    const ray = direction(state.yaw, state.pitch).negate();
-    const maxDist = prefs.distance;
+    // A brief side view makes the palm visible. Free look keeps full control.
+    const frame = aim && !state.free ? aim : null;
+    framing = damp(framing, frame ? 1 : 0, frame ? 6 : 3, dt);
+    orbitOffset = damp(
+      orbitOffset,
+      frame ? angle(frame.yaw - frame.side * 1.17 - state.yaw) : 0,
+      frame ? 6 : 3,
+      dt
+    );
+    focus.addScaledVector(direction(state.bearing + twist), framing * 0.61);
+    const viewYaw = state.yaw + orbitOffset;
+    const ray = direction(
+      viewYaw,
+      state.pitch * (1 - framing) - 0.085 * framing
+    ).negate();
+    const maxDist = prefs.distance * (1 - 0.22 * framing);
     // Flatten the boom near the bottom before resorting to a tight zoom.
     const clearance = focus.y - floor(focus.x, focus.z) - 0.22;
     if (-ray.y * maxDist > clearance)
       ray
-        .copy(direction(state.yaw, Math.asin(clamp(clearance / maxDist, 0, 1))))
+        .copy(direction(viewYaw, Math.asin(clamp(clearance / maxDist, 0, 1))))
         .negate();
     let limit = maxDist;
     const probe = new V();
@@ -181,7 +207,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     velocity.set(0, 0, 0);
     state.effort = 0;
     body.rotation.set(Math.PI / 2, 0.92, 0.02 * sin(t * 0.88), "YXZ");
-    animate(0, t, 0, 0, null, 0, true);
+    animate(0, t, 0, 0, 0, true);
     equip(dive.scuba);
     plume(regulator, 0, 0, false);
     const fov = Math.tan((camera.fov * Math.PI) / 360);
@@ -191,7 +217,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     const framing = Math.min(1.14, camera.aspect * 0.6);
     camera.lookAt(p.clone().add(new V(framing, 0.01, framing)));
   }
-  return { state, update, reset, onDeck };
+  return { state, update, reset, onDeck, poseArms };
 }
 const { sin, cos } = Math;
 export type Swimmer = ReturnType<typeof swim>["state"];

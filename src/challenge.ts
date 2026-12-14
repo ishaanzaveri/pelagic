@@ -1,45 +1,34 @@
-// The timing window uses simulation seconds. Pausing also stops the deadline.
+// Simulation seconds, so pausing also freezes the warning and the input window.
 export class RedirectChallenge {
-  readonly duration = 3.6;
+  readonly duration = 2.5;
+  readonly warning = 0.9;
   remaining = 0;
-  charge = 0;
-  holding = false;
-  target = 0.46;
-  readonly width = 0.26;
   message = "";
   feedback = 0;
   get active() {
     return this.remaining > 0;
   }
-  get aligned() {
-    return (
-      this.charge >= this.target && this.charge <= this.target + this.width
-    );
+  get ready() {
+    return this.active && this.remaining <= this.duration;
   }
-  begin(target: number) {
-    this.target = target;
-    this.remaining = this.duration;
+  begin(secondsToContact: number) {
+    this.remaining =
+      this.duration +
+      Math.min(this.warning, Math.max(0, secondsToContact - this.duration));
     this.feedback = 0;
-    this.cancelHold();
   }
-  press() {
-    if (this.active) this.holding = true;
-  }
-  cancelHold() {
-    this.holding = false;
-    this.charge = 0;
+  open() {
+    this.remaining = Math.min(this.remaining, this.duration);
   }
   end(message = "") {
     this.remaining = 0;
-    this.cancelHold();
     this.message = message;
-    this.feedback = message ? 2 : 0;
+    this.feedback = message ? 1.5 : 0;
   }
   advance(dt: number) {
     this.feedback = Math.max(0, this.feedback - dt);
     if (!this.active) return false;
     this.remaining = Math.max(0, this.remaining - dt);
-    if (this.holding) this.charge += dt / 1.55;
-    return !this.active || this.charge >= 1;
+    return !this.active;
   }
 }

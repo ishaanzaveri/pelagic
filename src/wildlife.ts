@@ -22,6 +22,7 @@ type Mode =
   | "circle"
   | "approach"
   | "close"
+  | "intercept"
   | "bite"
   | "redirect"
   | "retreat";
@@ -166,23 +167,55 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     challenge.end("Missed the redirect");
     candidate = null;
   }
-  function release() {
-    if (!candidate || !challenge.holding) return;
-    if (!challenge.aligned) {
-      miss();
-      return;
-    }
-    challenge.end("Shark redirected");
-    candidate.change("redirect");
-    candidate.side =
-      Math.sign(
-        angle(
-          Math.atan2(player.p.x - candidate.p.x, candidate.p.z - player.p.z) -
-            candidate.yaw
-        )
-      ) || 1;
-    touch = candidate;
+  function redirect() {
+    if (!candidate || !challenge.ready) return;
+    const a = candidate;
+    const yaw = Math.atan2(a.p.x - player.p.x, player.p.z - a.p.z);
+    const side = Math.sign(angle(yaw - player.bearing)) || 1;
+    player.aim = { yaw, side, point: a.nose.clone() };
+    a.side = -side;
+    a.change("intercept");
+    touch = a;
     candidate = null;
+    challenge.end("Reaching for the shark");
+  }
+  const pushTime = 0.58;
+  // Guide the nose into the palm, then sweep it away in an arc. Corrections
+  // are speed limited and terrain and diver collisions still take priority.
+  function meetHand(a: Animal, step: number, snout: Vec) {
+    const aim = player.aim!;
+    const pushing = a.mode === "redirect";
+    const sweep = pushing ? Math.min(1, a.age / pushTime) : 0;
+    const point = player.p
+      .clone()
+      .addScaledVector(
+        direction(aim.yaw + aim.side * sweep * 0.69),
+        1 - 0.31 * sweep
+      );
+    point.y += 0.04 - 0.18 * sweep;
+    const delta = point.sub(a.p).sub(snout);
+    const speed = pushing ? 2.65 : Math.max(1.9, a.pace * 1.7);
+    a.p.add(delta.clampLength(0, step * speed));
+  }
+  function followHand(a: Animal, snout: Vec) {
+    const aim = player.aim!;
+    aim.point.copy(a.p).add(snout);
+    if (a.mode === "intercept") {
+      if (
+        a.age >= 0.18 &&
+        aim.point.distanceTo(player.p) <= 1.035 &&
+        player.palm().distanceTo(aim.point) < 0.1
+      ) {
+        a.change("redirect");
+        challenge.end("Shark redirected");
+        return;
+      }
+      if (a.age < 2.6) return;
+      a.change("retreat");
+      challenge.end("Clear of the shark");
+    } else if (a.mode === "redirect" && a.age < pushTime) return;
+    touch = null;
+    player.aim = null;
   }
   function disengage() {
     plume.advance(4);
@@ -315,7 +348,8 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       goal.y -= 0.12;
       const nose = a.nose.distanceTo(player.p);
       if (mode === "approach") {
-        if (nose < 2.15) {
+        const eta = (nose - 1.05) / a.pace;
+        if (eta < challenge.duration + challenge.warning) {
           if (
             candidate ||
             touch ||
@@ -326,11 +360,15 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
           } else {
             candidate = a;
             a.change("close");
-            challenge.begin(0.36 + 0.23 * rng());
+            challenge.begin(eta);
           }
         } else if (age > 13 || d > 26) a.change("retreat");
       } else if (mode === "close") {
-        if (nose > 3.35) {
+        // A diver swimming straight at the shark can close the gap faster
+        // than the predicted arrival. Show the input before contact.
+        if (nose < 3) challenge.open();
+        if (nose < 0.8 && a.age > 0.8) miss();
+        else if (nose > 2 + a.pace * (challenge.duration + challenge.warning)) {
           challenge.end("Clear of the shark");
           candidate = null;
           a.change("retreat");
@@ -349,11 +387,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
           );
         a.change("retreat");
       }
-    } else if (
-      mode === "redirect" &&
-      age < 0.5 &&
-      a.nose.distanceTo(player.p) > 1.13
-    ) {
+    } else if (mode === "intercept") {
       goal.copy(player.p);
     } else {
       goal
@@ -396,6 +430,11 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       a.exit = center.clone();
       a.exit.z += sign * (3.5 + a.length * 0.5);
       a.exit.y = floor(center.x, a.exit.z) + 1.55;
+      if (a === touch) {
+        touch = null;
+        player.aim = null;
+        challenge.end("Clear of the shark");
+      }
       a.change("cruise");
       a.cooldown = 8;
       a.goal.copy(a.exit).add(new V(0, 0, sign * 5));
@@ -415,7 +454,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         d = p.distanceTo(player.p);
       if (a === visitor && a.visit <= 0) continue;
       rig.group.visible = d < 85 * prefs.clarity;
-      const step = dt * (a.mode === "close" ? 0.26 : 1);
+      const step = dt;
       a.age += step;
       const heading = direction(a.yaw, a.pitch);
       a.nose.copy(p).addScaledVector(heading, length * 0.49);
@@ -467,6 +506,12 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         a.nose.distanceTo(player.p) < 2.1
       )
         steer.addScaledVector(a.nose.clone().sub(player.p).normalize(), 1.2);
+      if (a === touch && player.aim) {
+        const yaw = player.aim.yaw + Math.PI;
+        steer.copy(
+          direction(yaw + (away ? a.side * 1.3 : 0), away ? -0.16 : 0)
+        );
+      }
       if (a.exit) {
         // Follow the slope at the mouth instead of forcing the snout into sand.
         const ahead = p.z + Math.sign(a.exit.z - p.z) * 1.6;
@@ -512,12 +557,20 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
             : away
             ? 1.38
             : close
-            ? 0.68
+            ? clamp(
+                (a.nose.distanceTo(player.p) - 1.05) /
+                  (Math.max(0.1, challenge.remaining) * a.pace),
+                0.72,
+                1.15
+              )
             : 1 + 0.12 * sin(t * 0.48 + a.id)),
         1.9,
         step
       );
-      p.addScaledVector(direction(a.yaw, a.pitch), step * a.speed);
+      rig.group.rotation.set(-a.pitch, Math.PI - a.yaw, a.turn * 0.21, "YXZ");
+      const snout = a === touch ? rig.snout() : null;
+      if (snout) meetHand(a, step, snout);
+      else p.addScaledVector(direction(a.yaw, a.pitch), step * a.speed);
 
       // In the passage, lift along Y rather than letting the slope normal
       // push the shark sideways into a pillar.
@@ -547,8 +600,8 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         p.y,
         a.shark ? -0.82 : a === whale || a === visitor ? -1.45 : -0.13
       );
+      if (snout) followHand(a, snout);
       if (!rig.group.visible) continue;
-      rig.group.rotation.set(-a.pitch, Math.PI - a.yaw, a.turn * 0.21, "YXZ");
       a.phase +=
         step *
         (a === whale
@@ -564,15 +617,13 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         0.73 + 0.22 * sin(t * 1.32 + a.id) + (away ? 0.28 : 0)
       );
     }
-    if (touch && (touch.mode !== "redirect" || touch.age > 0.94)) touch = null;
     if (t - lastBite > 10 && !candidate && !all.some((a) => a.mode === "bite"))
       player.health = Math.min(100, player.health + dt * 0.85);
-    player.aim = touch?.nose ?? null;
   }
   return {
     title,
     update,
-    release,
+    redirect,
     challenge,
     disengage,
     all,

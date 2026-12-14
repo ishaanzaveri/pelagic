@@ -385,41 +385,38 @@ footer button {
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
+#challenge.ready {
+  border-color: #7bf9de;
+}
+#challenge kbd {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  font: 700 17px "Helvetica Neue", sans-serif;
+  background: #8fffe7;
+  color: #063246;
+}
+#warning {
+  color: #ffda94;
+}
 #deadline {
-  color: #a3e7e3;
+  color: #8fffe7;
 }
 .track {
-  position: relative;
-  height: 9px;
+  height: 5px;
   background: #ffffff35;
-  margin: 16px 0 13px;
+  margin-top: 12px;
   border-radius: 5px;
 }
 .track span {
-  position: absolute;
-  left: var(--target);
-  width: var(--width);
-  background: #36cdbb;
-  border-inline: 2px solid #a9fff0;
+  display: block;
+  transform: scaleX(var(--remaining));
+  transform-origin: left;
+  border-radius: inherit;
+  background: #72f4da;
   height: 100%;
-}
-.track b {
-  position: absolute;
-  top: -5px;
-  left: var(--charge);
-  margin-left: -2px;
-  background: white;
-  height: 19px;
-  width: 4px;
-  border-radius: 2px;
-  box-shadow: 0 0 8px #0007;
-}
-.aligned #action {
-  color: #81ffea;
-  font-weight: 600;
-}
-.aligned .track span {
-  box-shadow: 0 0 14px #53ebd6ba;
 }
 
 #breath,

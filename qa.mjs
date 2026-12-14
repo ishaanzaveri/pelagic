@@ -60,17 +60,48 @@ try {
     await step(15);
   await shot("approach");
   assert.equal((await state())[1], "close");
-  await page.keyboard.down("e");
-  await step(
-    await page.evaluate(() =>
-      Math.round((window.simulation.fauna.challenge.target + 0.13) * 1.55 * 60)
-    )
-  );
+  assert.ok(await page.isVisible("#warning"));
+  const initialGap = Number((await state())[2]);
+  await key("e"); // Early input does not pre-arm a redirect.
+  assert.equal((await state())[1], "close");
+  await step(55);
+  assert.ok(await page.isVisible("#redirect"));
+  const remaining = () =>
+    page.evaluate(() => window.simulation.fauna.challenge.remaining);
+  const windowStart = await remaining();
+  assert.ok(windowStart >= 2.1 && windowStart <= 2.5);
+  await key("Escape");
+  await step(120);
+  assert.equal(await remaining(), windowStart);
+  await key("Escape");
+  await step(60);
+  assert.ok(initialGap - Number((await state())[2]) > 1.65);
   await shot("timing");
-  await page.keyboard.up("e");
+  await key("e");
+  assert.equal((await state())[1], "intercept");
+  const contact = () =>
+    page.evaluate(() => {
+      const { state: s, fauna: f } = window.simulation;
+      const a = f.all[0];
+      const nose = a.p.clone().add(a.rig.snout());
+      return { gap: s.palm().distanceTo(nose), x: nose.x, yaw: a.yaw };
+    });
+  for (let i = 0; i < 36 && (await state())[1] === "intercept"; i++)
+    await step(4);
   assert.equal((await state())[1], "redirect");
-  await step(25);
+  const start = await contact();
   await shot("redirect");
+  await step(22);
+  const pushed = await contact();
+  console.log("Shark contact", start, pushed);
+  assert.ok(start.gap < 0.08 && pushed.gap < 0.08);
+  assert.ok(
+    Math.abs(pushed.x - start.x) > 0.12 &&
+      Math.abs(pushed.yaw - start.yaw) > 0.15
+  );
+  await shot("push");
+  await step(13);
+  assert.equal(await page.evaluate(() => window.simulation.state.aim), null);
   await key("c");
   await page.mouse.move(200, 240);
   await page.mouse.down();
@@ -156,6 +187,7 @@ try {
   const encounter = () =>
     page.evaluate(() => {
       const { state: s, fauna } = window.simulation;
+      fauna.disengage();
       const a = fauna.all[0];
       s.p.set(0, -2, 0);
       s.velocity.set(0, 0, 0);
@@ -168,20 +200,13 @@ try {
     });
   const health = () => page.evaluate(() => window.simulation.state.health);
   await encounter();
-  await step(1);
-  await key("e");
-  await step(1);
+  await step(75);
   assert.equal(await health(), 100);
   await key("Escape");
   await page.locator('input[type="checkbox"]').uncheck();
   await key("Escape");
   await encounter();
-  await step(1);
-  await page.keyboard.down("e");
-  await step(7);
-  await page.keyboard.up("e");
-  await step(1);
-  await step(20);
+  await step(70);
   await shot("bite");
   assert.equal(await health(), 80);
   await step(680);
@@ -414,6 +439,20 @@ try {
     console.log("Close pass", pass);
     assert.equal(pass[1], "close");
     await shot(pass[0]);
+    // Catch each species as soon as the input window opens.
+    while ((await remaining()) > 2.5) await step(2);
+    await key("e");
+    const touch = await page.evaluate((id) => {
+      const { step, fauna: f, state: s } = window.simulation;
+      const a = f.all[id];
+      for (let i = 0; i < 42 && a.mode === "intercept"; i++) step(4);
+      return [a.mode, s.palm().distanceTo(a.p.clone().add(a.rig.snout()))];
+    }, id);
+    console.log("Palm contact", pass[0], touch);
+    assert.equal(touch[0], "redirect");
+    assert.ok(touch[1] < 0.1);
+    await shot("touch-" + pass[0]);
+    await step(45);
   }
   const motion = await page.evaluate(() => {
     const { state: s, fauna: f, step } = window.simulation;

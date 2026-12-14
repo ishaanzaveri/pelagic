@@ -208,8 +208,6 @@ function limb(root: T.Group, s: number) {
     phase: number,
     power: number,
     time: number,
-    target: Vec | null,
-    reach: number,
     aboard: boolean,
     scuba: boolean
   ) => {
@@ -245,29 +243,52 @@ function limb(root: T.Group, s: number) {
     }
     attr.needsUpdate = true;
     blade.computeVertexNormals();
-    const resting = new T.Quaternion().setFromEuler(
-      new T.Euler(
-        0.19 + 0.13 * sin(time * 1.7 + s),
-        s * (0.19 + 0.09 * cos(time)),
-        0
-      )
-    );
-    if (target && target.x * s >= 0) {
-      const delta = target.clone().sub(shoulder.position).normalize();
-      resting.slerp(
-        new T.Quaternion().setFromUnitVectors(new V(0, 0, 1), delta),
-        reach
-      );
-    }
-    shoulder.quaternion.copy(resting);
-    elbow.rotation.set(
-      (0.21 + 0.12 * sin(time * 2)) * (1 - reach),
-      -s * 0.25 * (1 - reach),
+  };
+  const palm = joint(elbow, 0, 0, 0.32);
+  const axis = new V(0, 0, 1);
+  function arm(time: number, target: Vec | null, weight: number) {
+    shoulder.rotation.set(
+      0.19 + 0.13 * sin(time * 1.7 + s),
+      s * (0.19 + 0.09 * cos(time)),
       0
     );
-  };
-  return { update, fin };
+    elbow.rotation.set(0.21 + 0.12 * sin(time * 2), -s * 0.25, 0);
+    if (!target || !weight) return;
+    // Solve the two-link arm to the snout. The elbow bends out to the
+    // diver's side instead of stretching either bone to meet the target.
+    const line = target.clone().sub(shoulder.position);
+    const upper = elbow.position.z,
+      lower = palm.position.z;
+    const d = clamp(line.length(), 0.15, upper + lower - 0.0001);
+    line.normalize();
+    const along = (upper * upper - lower * lower + d * d) / (2 * d);
+    const bend = new V(s, 0.32, 0);
+    bend.addScaledVector(line, -bend.dot(line)).normalize();
+    const jointOffset = line
+      .clone()
+      .multiplyScalar(along)
+      .addScaledVector(
+        bend,
+        Math.sqrt(Math.max(0, upper * upper - along * along))
+      );
+    const forearm = line.multiplyScalar(d).sub(jointOffset);
+    const upperRotation = new T.Quaternion().setFromUnitVectors(
+      axis,
+      jointOffset.normalize()
+    );
+    const lowerRotation = new T.Quaternion().setFromUnitVectors(
+      axis,
+      forearm.normalize()
+    );
+    shoulder.quaternion.slerp(upperRotation, weight);
+    elbow.quaternion.slerp(
+      upperRotation.invert().multiply(lowerRotation),
+      weight
+    );
+  }
+  return { update, fin, arm, palm, side: s };
 }
+export type Reach = { point: Vec; side: number; yaw: number };
 // The harness and cylinder share the torso frame. The regulator turns
 // with the diver's head and the final hose section follows its socket.
 function scubaKit(body: T.Group, head: T.Group) {
@@ -541,10 +562,22 @@ export function diver(scene: T.Scene) {
   let phase = 0,
     power = 0.18,
     reach = 0,
-    target: Vec | null = null;
+    target: Vec | null = null,
+    hand = 0;
   return {
     body,
     regulator: kit.valve,
+    palm: () => legs[hand > 0 ? 1 : 0].palm.getWorldPosition(new V()),
+    poseArms(dt: number, time: number, aim: Reach | null) {
+      if (aim) {
+        hand = aim.side;
+        target = body.worldToLocal(aim.point.clone());
+      }
+      reach = damp(reach, aim ? 1 : 0, aim ? 16 : 6, dt);
+      if (reach < 0.01) target = null;
+      for (const leg of legs)
+        leg.arm(time, target, leg.side === hand ? reach : 0);
+    },
     // Sweep the actual deformed blades, including the different scuba scale.
     finSamples() {
       const offsets: Vec[] = [];
@@ -572,18 +605,16 @@ export function diver(scene: T.Scene) {
       time: number,
       kick: number,
       look: number,
-      aim: Vec | null,
+
       hurt: number,
       aboard = false
     ) {
       power = damp(power, kick, 4, dt);
       phase += dt * (2 + power * 4.1);
-      reach = damp(reach, aim ? 1 : 0, aim ? 10 : 4, dt);
-      if (aim) {
-        const local = body.worldToLocal(aim.clone());
-        if (!target || local.x * target.x >= 0) target = local;
+      if (aboard) {
+        reach = 0;
+        target = null;
       }
-      if (reach < 0.01) target = null;
       head.rotation.set(
         aboard ? -1.26 + 0.04 * sin(time) : 0.29 + 0.08 * sin(time * 2),
         clamp(
@@ -594,7 +625,7 @@ export function diver(scene: T.Scene) {
         hurt * 0.28
       );
       for (const { update } of legs)
-        update(phase, power, time, target, reach, aboard, kit.pack.visible);
+        update(phase, power, time, aboard, kit.pack.visible);
       return sin(phase * 2) * power;
     },
   };

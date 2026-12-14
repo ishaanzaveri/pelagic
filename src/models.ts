@@ -134,5 +134,16 @@ export function animal(template: Model, kind: Species, size: number) {
   mesh.castShadow = mesh.receiveShadow = true;
   const group = new T.Group();
   group.add(mesh);
-  return { group, cycle: cycle.value };
+  // Dorsal surface of the snout at mesh z=.90, including the tiger's
+  // shortened muzzle. Match the small wave and turn offsets in pose().
+  function snout() {
+    const { x: phase, y: bend, z: power } = cycle.value;
+    const y = striped ? -0.033 : kind === "hammerhead-shark" ? -0.074 : -0.022;
+    const lateral = 0.024 * Math.sin(phase - 0.136) * power + 0.1 * bend;
+    return new T.Vector3(lateral, y, striped ? 0.861 : 0.9)
+      .multiply(mesh.scale)
+      .add(mesh.position)
+      .applyQuaternion(group.quaternion);
+  }
+  return { group, cycle: cycle.value, snout };
 }
