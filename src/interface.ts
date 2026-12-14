@@ -27,7 +27,7 @@ export function ui(
     for (const id of ["free", "scuba"])
       el(id).setAttribute("aria-pressed", String(gear === id));
     el("gearInfo").textContent = dive.scuba
-      ? "Deeper water uses more air. Reach 12 m and a 15 s safety stop will activate on ascent. Refill on deck."
+      ? "40 m depth limit. Reach 12 m to trigger a 15 s safety stop on ascent. Refill on deck."
       : "A light kit for quick dives. Power kicks spend breath faster. Hold Space to rise and breathe.";
   }
   function board() {
@@ -39,7 +39,10 @@ export function ui(
     orbitX = orbitY = 0;
     fauna.disengage();
     el("hurt").style.opacity = "0";
-    el("deck").hidden = false;
+    el("blackout").style.opacity = "0";
+    el("deck").hidden = dive.dead;
+    el("death").hidden = !dive.dead;
+    if (dive.dead) mode.audio?.pause();
     el("trip").textContent =
       (dive.reason ? dive.reason + " · " : "") +
       "Last dive " +
@@ -50,6 +53,13 @@ export function ui(
     select(dive.gear);
     showHUD();
   }
+  function recover() {
+    dive.dead = false;
+    el("death").hidden = true;
+    el("deck").hidden = false;
+    mode.audio?.resume();
+  }
+  el("recover").onclick = recover;
   function launch() {
     keys.clear();
     el("deck").hidden = true;
@@ -190,6 +200,11 @@ export function ui(
   };
   window.onkeydown = (e) => {
     if (!mode.playing || mode.paused || e.metaKey || e.altKey) return;
+    if (dive.dead) {
+      e.preventDefault();
+      if (e.code === "Enter" && !e.repeat) recover();
+      return;
+    }
     if (e.code === "Escape") {
       pause();
       e.preventDefault();
@@ -237,7 +252,7 @@ export function ui(
     challenge.cancelHold();
   };
   document.onvisibilitychange = () => {
-    if (document.hidden && mode.playing && !mode.paused) pause();
+    if (document.hidden && mode.playing && !mode.paused && !dive.dead) pause();
   };
   canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
   canvas.onpointermove = (e) => {
@@ -261,6 +276,8 @@ export function ui(
     if (dive.aboard) return;
     const t = dive.elapsed;
     instruments(state);
+    const fade = dive.scuba ? 0 : Math.max(0, 1 - dive.air / 0.45);
+    el("blackout").style.opacity = String(fade * fade);
     el("timer").hidden = el("depth").hidden = dive.scuba;
     el("readings").querySelector("small")!.hidden = dive.scuba;
     el("depth").textContent = Math.max(0, -state.p.y).toFixed(1);

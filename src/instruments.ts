@@ -40,6 +40,12 @@ export function instruments(state: Swimmer) {
     el("breathTime").textContent = seconds;
     return;
   }
+  const limit = el("limit");
+  limit.hidden = depth < rules.maxScubaDepth - 3;
+  limit.textContent =
+    depth >= rules.maxScubaDepth - 0.01
+      ? "Depth limit reached"
+      : "Limit · 40 m";
   el("gas").textContent = Math.ceil(dive.air * 200) + " bar";
   el("scubaDepth").textContent = depth.toFixed(1);
   el("deepest").textContent = dive.deepest.toFixed(1) + " m";

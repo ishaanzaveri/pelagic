@@ -61,6 +61,12 @@
         </button>
       </div>
     </main>
+    <div id="blackout"></div>
+    <section id="death" hidden>
+      <h2>You died</h2>
+      <p>Out of breath</p>
+      <button id="recover" class="primary">Return to boat ↵</button>
+    </section>
     <section id="deck" hidden>
       <div class="deckPanel">
         <div class="deckTitle">Tiger Beach &nbsp; / &nbsp; On deck</div>
@@ -111,6 +117,7 @@
       <div id="computer" hidden>
         <header class="displayTitle">Pelagic <span>SCUBA</span></header>
         <div class="mainGauge"><span id="scubaDepth"></span> m</div>
+        <div id="limit" hidden></div>
         <div class="metrics">
           <span>Dive time</span><b id="elapsed"></b><span>Max depth</span
           ><b id="deepest"></b><span>Vertical</span><b id="rate"></b>

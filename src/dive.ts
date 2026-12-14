@@ -7,6 +7,7 @@ export type Gear = "free" | "scuba";
 export const rules = {
   free: 90,
   scuba: 720,
+  maxScubaDepth: 40,
   trigger: 12,
   stopDepth: 5,
   stopSeconds: 15,
@@ -15,6 +16,7 @@ export const rules = {
 export class Dive {
   gear: Gear = "free";
   aboard = false;
+  dead = false;
   reason = "";
   air = 1;
   elapsed = 0;
@@ -35,10 +37,17 @@ export class Dive {
   }
   launch() {
     this.aboard = false;
+    this.dead = false;
     this.reason = "";
     this.air = 1;
     this.elapsed = this.deepest = this.stop = 0;
     this.completed = false;
+  }
+  limitDepth(p: Vec, velocity: Vec) {
+    if (this.scuba && p.y <= -rules.maxScubaDepth) {
+      p.y = -rules.maxScubaDepth;
+      velocity.y = Math.max(0, velocity.y);
+    }
   }
   // Level automatically on ascent. Descending again pauses the countdown.
   limitAscent(p: Vec, velocity: Vec) {
@@ -67,10 +76,10 @@ export class Dive {
     const cost =
       1 + Math.max(0, effort - 0.13) * 0.45 + (this.scuba ? depth / 24 : 0);
     this.air = Math.max(0, this.air - (dt * cost) / rules[this.gear]);
-    if (!this.air)
-      this.board(
-        this.scuba ? "Tank empty · Rescued" : "Out of breath · Rescued"
-      );
+    if (!this.air) {
+      this.dead = !this.scuba;
+      this.board(this.scuba ? "Tank empty · Rescued" : "Out of breath");
+    }
   }
   board(reason = "") {
     this.aboard = true;

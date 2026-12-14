@@ -108,6 +108,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     dive.limitAscent(p, velocity);
     const hit = collide(p, 0.51).normalize();
     velocity.addScaledVector(hit, -Math.min(0, velocity.dot(hit)));
+    dive.limitDepth(p, velocity);
     const top = -0.145 + 0.044 * sin(t * 1.25 + p.x * 0.72 + p.z * 1.23);
     if (p.y > top) {
       p.y = top;

@@ -48,6 +48,7 @@ async function start() {
     diveTime = 0,
     last = performance.now();
   function tick(dt: number) {
+    if (dive.dead) return;
     time += dt;
     const { playing, audio } = hud.mode;
     state.body.visible = playing;

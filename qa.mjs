@@ -109,6 +109,7 @@ try {
   await view("edge", [0, -9.1, -56], 0.35, -0.67);
   await view("wall", [1, -16, -69], -1.95, -0.43);
   await view("deep", [0, -61, -102], -0.47, 0.1);
+  assert.ok((await state())[0][1] < -60);
   await page.evaluate(() => {
     const { state, fauna } = window.simulation,
       a = fauna.all[3];
@@ -211,10 +212,17 @@ try {
   await page.evaluate(() => (window.simulation.state.dive.air = 0.18));
   await step(1);
   assert.ok(await page.locator("#breath.low").isVisible());
+  assert.ok(
+    Number(await page.locator("#blackout").evaluate((e) => e.style.opacity)) >
+      0.3
+  );
   await shot("lowBreath");
   await page.evaluate(() => (window.simulation.state.dive.air = 0.0005));
   await step(10);
   assert.equal((await profile()).aboard, true);
+  assert.ok(await page.locator("#death").isVisible());
+  await shot("blackout");
+  await key("Enter");
   await shot("rescue");
   await page.click("#free");
   await page.click("#launch");
@@ -243,6 +251,11 @@ try {
   await shot("rig");
   await key("c");
   await step(30);
+  await view("limit", [0, -39.8, -95], 0, -0.24);
+  await hold("q", 90);
+  assert.equal((await profile()).deepest, 40);
+  assert.equal((await state())[0][1], -40);
+  await shot("limit");
   await view("descent", [0, -18, -83], 0, -0.23);
   assert.equal((await profile()).stop, 15);
   await hold("Space", 570);

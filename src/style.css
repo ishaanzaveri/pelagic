@@ -683,3 +683,34 @@ footer button {
     min-height: 34px;
   }
 }
+#limit {
+  color: #ffd283;
+  font-size: 12px;
+  margin: 6px 0;
+}
+#blackout,
+#death {
+  position: absolute;
+  inset: 0;
+}
+#blackout {
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse, #000d 0%, black 70%);
+}
+#death {
+  background: black;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+#death h2 {
+  font-size: clamp(38px, 6vw, 72px);
+  letter-spacing: -0.04em;
+  font-weight: 400;
+  margin: 0;
+}
+#death p {
+  color: #c1d5d9;
+  margin: 12px 0 40px;
+}
