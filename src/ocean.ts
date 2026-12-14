@@ -68,7 +68,15 @@ export function ocean(scene: T.Scene) {
         `
  varying vec3 dir;
  void main(){vec3 ray=normalize(dir);
- gl_FragColor=vec4(mix(transport(vec3(0.),cameraPosition+ray*150.,0.),skyColor(ray),smoothstep(-.1,.09,cameraPosition.y)),1.);
+ vec3 sky=skyColor(ray);
+ // Continue the sea beyond the mesh and silhouette a distant low cay.
+ float coast=1.-smoothstep(.21,.45,abs(ray.x+.36));
+ float ridge=(.015+.007*sin(ray.x*23.)+.003*sin(ray.x*51.)
+    +.009*texture2D(oceanMap,ray.xz*6.).a+.004*texture2D(oceanMap,ray.xz*47.).a)*coast*step(0.,ray.z);
+ vec3 land=mix(vec3(.44,.57,.57),vec3(.065,.145,.137)+.122*texture2D(oceanMap,ray.xy*16.).a,smoothstep(.002,.005,ray.y));
+ sky=mix(land,sky,smoothstep(ridge-.001,ridge+.001,ray.y));
+ sky=mix(vec3(.025,.16,.27),sky,smoothstep(-.002,.001,ray.y));
+ gl_FragColor=vec4(mix(transport(vec3(0.),cameraPosition+ray*150.,0.),sky,smoothstep(-.1,.09,cameraPosition.y)),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`,

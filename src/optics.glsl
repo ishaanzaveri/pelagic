@@ -6,8 +6,19 @@ float swell(vec2 q) {
  return .078*sin(dot(q,vec2(.72,1.23))+clockTime*1.25)+.045*sin(dot(q,vec2(-1.88,.87))-clockTime*1.68)+.016*cos(q.x*4.31+clockTime*2.37);
 }
 vec3 skyColor(vec3 dir) {
- float s=max(0.,dot(dir,sun));
- return mix(vec3(1.2,1.56,1.72),vec3(.18,.58,1.05),pow(max(dir.y,.0),.45))+vec3(1.,.94,.8)*(1.75*pow(s,14.)+16.*pow(s,900.));
+ float s=clamp(dot(dir,sun),0.,1.);
+ float h=max(dir.y,0.);
+ vec3 blue=mix(vec3(.47,.8,1.05),vec3(.016,.163,.55),1.-exp(-h*5.1));
+ // Look through two wind-sheared layers on a curved cloud deck.
+ vec2 q=dir.xz*(.107/(h+.067))+clockTime*vec2(.00079,.00036);
+ float cloud=texture2D(oceanMap,q).a*.69+texture2D(oceanMap,q*2.79+vec2(.4,.1)).a*.31;
+ float fringe=texture2D(oceanMap,q*6.15-clockTime*.0008).a;
+ float density=cloud+fringe*.14;
+ float cover=smoothstep(.61,.73,density)*smoothstep(.003,.082,h);
+ float shade=smoothstep(.62,.84,density);
+ vec3 vapor=mix(vec3(1.85,1.85,1.75),vec3(.5,.67,.83),shade);
+ vec3 sky=mix(blue,vapor,cover);
+ return sky+vec3(1.,.92,.76)*(.19*pow(s,9.)+.63*pow(s,120.)+19.*pow(s,3500.));
 }
 vec3 oceanColor(vec3 ray,float depth){
  float glow=pow(max(dot(ray,sun),0.),7.);

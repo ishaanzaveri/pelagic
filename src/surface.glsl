@@ -18,7 +18,7 @@ void main(){
  vec3 reflected=mix(vec3(.002,.032,.105),vec3(.065,.50,.65),clamp(.78+bounce.y*1.55,0.,1.));
  reflected+=vec3(.66,1.05,1.03)*pow(max(0.,dot(r,sun)),6.)*(.52+slope.x);
  vec3 under=mix(reflected,skyColor(exitRay),smoothstep(.01,.4,exitRay.y)*(1.-f));
- vec3 above=skyColor(bounce)+glint*vec3(7.,6.,4.);
+ vec3 above=skyColor(bounce)*mix(vec3(.19,.41,.53),vec3(.87,.94,1.),smoothstep(-.12,.45,bounce.y))+glint*vec3(7.,6.,4.);
  float air=smoothstep(-.08,.08,cameraPosition.y-swell(cameraPosition.xz));
  vec3 c=mix(transport(under,p,0.),above,air);
  gl_FragColor=vec4(c,.97-.36*smoothstep(.0,.35,exitRay.y));
@@ -29,6 +29,7 @@ void main(){
    vec2 offset=(viewMatrix*vec4(transmitted-r,0.)).xy;
    vec2 uv=gl_FragCoord.xy/viewport;
    vec3 bed=texture2D(opaqueScene,clamp(uv+offset*vec2(.062,.096),0.,1.)).rgb;
+   bed=mix(bed,vec3(.025,.39,.53),smoothstep(8.,75.,distance(p,cameraPosition))*.94);
    float fresnel=clamp(.066+.92*f+glint,0.,1.);
    gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(bed,gl_FragColor.rgb,fresnel),air);
    gl_FragColor.a=mix(gl_FragColor.a,1.,air);
