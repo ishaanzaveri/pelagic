@@ -32,12 +32,17 @@ async function start() {
   let resized = true;
   function resize() {
     resized = true;
-    camera.aspect = innerWidth / innerHeight;
+    // Read CSS dimensions so the previous drawing buffer cannot widen the
+    // mobile viewport when rotating from landscape back to portrait.
+    const { clientWidth: width, clientHeight: height } = canvas;
+    camera.aspect = width / height;
     camera.fov = prefs.fov;
+    // Widen the view on tall screens so nearby animals stay in frame.
+    camera.zoom = Math.sqrt(clamp(camera.aspect, 0.45, 1));
     camera.updateProjectionMatrix();
     renderer.shadowMap.enabled = prefs.quality > 0;
     renderer.setPixelRatio(prefs.resolution);
-    renderer.setSize(innerWidth, innerHeight);
+    renderer.setSize(width, height, false);
     water.clarity.value = prefs.clarity;
   }
   resize();
@@ -61,6 +66,7 @@ async function start() {
         poseArms(dt, diveTime, state.aim);
         dive.advance(-state.p.y, state.effort, dt);
         if (state.health <= 0) {
+          hud.clearInput();
           fauna.disengage();
           reset();
         }

@@ -2,10 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
     <title>Pelagic — Tiger Beach</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/touch.css" />
   </head>
   <body>
     <main id="intro">
@@ -65,7 +69,9 @@
     <section id="death" hidden>
       <h2>You died</h2>
       <p>Out of breath</p>
-      <button id="recover" class="primary">Return to boat ↵</button>
+      <button id="recover" class="primary">
+        Return to boat <span>↵</span>
+      </button>
     </section>
     <section id="deck" hidden>
       <div class="deckPanel">
@@ -147,19 +153,57 @@
         </svg>
       </button>
       <aside id="look" hidden>Free look</aside>
-      <div id="challenge" hidden>
-        <strong id="warning">Get ready to redirect</strong>
-        <div id="redirect" hidden>
-          <header>
-            <kbd>E</kbd><strong>Redirect shark</strong
-            ><span id="deadline"></span>
-          </header>
-          <div class="track"><span></span></div>
+      <div id="touch" hidden>
+        <button id="freeLook" aria-label="Free look" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+        <div
+          id="stick"
+          role="group"
+          aria-label="Push up to swim, left or right to turn, down to brake"
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <path
+              d="M44 14l6-6 6 6 M14 44l-6 6 6 6 M86 44l6 6-6 6 M44 86h12m-12 5h12"
+            />
+          </svg>
+          <div id="thumb"></div>
+        </div>
+        <div id="fins">
+          <button id="rise">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m4 16 8-8 8 8m-16-6 8-8 8 8" />
+            </svg>
+            Rise
+          </button>
+          <button id="descend">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m4 4 8 8 8-8M4 10l8 8 8-8" />
+            </svg>
+            Dive
+          </button>
+          <button id="power" aria-label="Power kick" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 2 4 14h7l-1 8 10-12h-7Z" />
+            </svg>
+            Power
+          </button>
         </div>
       </div>
-      <aside id="hint">
-        W to swim &nbsp; · &nbsp; Drag to look &nbsp; · &nbsp; Esc for controls
-      </aside>
+      <div id="challenge" hidden>
+        <strong id="warning">Get ready to redirect</strong>
+        <button id="redirect" hidden>
+          <span class="prompt">
+            <kbd>E</kbd><strong>Redirect shark</strong
+            ><span id="deadline"></span>
+          </span>
+          <span class="track"><span></span></span>
+        </button>
+      </div>
+      <aside id="hint"></aside>
     </div>
     <div id="hurt"></div>
     <dialog>

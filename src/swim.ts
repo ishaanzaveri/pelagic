@@ -4,8 +4,9 @@ import { collide, floor } from "./terrain";
 import { Dive, mooringPoint } from "./dive";
 import { bubbles, cycleSeconds } from "./bubbles";
 import { diver, type Reach } from "./diver";
+import { held, pad, touch } from "./input";
 export const prefs = {
-  quality: 2,
+  quality: touch ? 0 : 2,
   resolution: 1,
   distance: 3.68,
   fov: 60,
@@ -15,8 +16,6 @@ export const prefs = {
   peaceful: false,
   curiosity: 1,
 };
-export const keys = new Set<string>();
-export const held = (...names: string[]) => names.some((x) => keys.has(x));
 export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
   const { body, animate, equip, regulator, finSamples, poseArms, palm } =
     diver(scene);
@@ -65,11 +64,16 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
   }
   reset();
   function update(dt: number, t: number) {
-    const steer = +held("KeyD", "ArrowRight") - +held("KeyA", "ArrowLeft");
+    const steer = clamp(
+      pad.steer + +held("KeyD", "ArrowRight") - +held("KeyA", "ArrowLeft"),
+      -1,
+      1
+    );
     const vertical =
-      +held("Space") - +held("ControlLeft", "ControlRight", "KeyQ");
-    const forward = held("KeyW", "ArrowUp"),
-      fast = held("ShiftLeft", "ShiftRight");
+      +(pad.rise || held("Space")) -
+      +(pad.descend || held("ControlLeft", "ControlRight", "KeyQ"));
+    const forward = pad.swim || held("KeyW", "ArrowUp"),
+      fast = pad.power || held("ShiftLeft", "ShiftRight");
     state.hurt = Math.max(0, state.hurt - dt * 1.4);
     if (state.free) state.bearing += steer * dt * 1.45;
     else state.yaw += steer * dt * 1.45;
@@ -96,7 +100,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
         axis,
         dt * (dive.scuba ? 0.77 : 1) * (fast ? 4.1 : 2.02) * (1 + 0.25 * pulse)
       );
-    const brake = !!state.aim || held("KeyS", "ArrowDown");
+    const brake = !!state.aim || pad.brake || held("KeyS", "ArrowDown");
     velocity.multiplyScalar(
       Math.exp(-dt * (brake ? 4 : 0.27 + 0.39 * velocity.length()))
     );

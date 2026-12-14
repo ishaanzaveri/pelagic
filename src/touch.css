@@ -1,0 +1,373 @@
+/* The canvas fills the screen. Keep tap targets inside the visible safe area. */
+.touch {
+  --top: max(10px, env(safe-area-inset-top));
+  --right: max(14px, env(safe-area-inset-right));
+  --bottom: max(16px, env(safe-area-inset-bottom));
+  --left: max(14px, env(safe-area-inset-left));
+  --stick: clamp(108px, 30vmin, 140px);
+  --fin: clamp(50px, 14vmin, 62px);
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch button {
+  touch-action: manipulation;
+}
+.touch #wordmark {
+  top: max(9%, var(--top));
+}
+.touch #actions {
+  bottom: max(5%, var(--bottom));
+}
+.touch #hud {
+  inset: var(--top) var(--right) var(--bottom) var(--left);
+  padding: 0;
+  text-shadow: 0 1px 5px #001a2f;
+}
+.touch #hud button {
+  touch-action: none;
+}
+.touch #pause,
+#touch button,
+#stick {
+  pointer-events: auto;
+  touch-action: none;
+  background: #01263c80;
+  border: 1px solid #e1ffff94;
+  box-shadow: inset 0 0 12px #baffff12, 0 2px 10px #00172726;
+  border-radius: 50%;
+  color: #f3ffff;
+  width: 44px;
+  height: 44px;
+}
+#touch svg {
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  width: 23px;
+  height: 23px;
+  pointer-events: none;
+}
+#freeLook,
+.touch #pause {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+#freeLook {
+  right: 54px;
+}
+#stick,
+#fins {
+  position: absolute;
+  bottom: 0;
+}
+#stick {
+  left: 0;
+  width: var(--stick);
+  height: var(--stick);
+  display: grid;
+  place-items: center;
+}
+#stick svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+#thumb {
+  width: 37%;
+  aspect-ratio: 1;
+  background: #eaffff82;
+  box-shadow: 0 3px 12px #001a2e52;
+  border: 1px solid #fff9;
+  border-radius: 50%;
+}
+#fins {
+  right: 0;
+  display: grid;
+  gap: 10px;
+}
+#fins button {
+  width: var(--fin);
+  height: var(--fin);
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+#power {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: calc(50% - var(--fin) / 2);
+}
+#touch .held #thumb,
+#touch button.held,
+#touch [aria-pressed="true"] {
+  background: #91f4df;
+  color: #053445;
+  border-color: #d3fffb;
+}
+.touch #readings {
+  font-size: 21px;
+}
+.touch #timer,
+.touch #health {
+  font-size: 12px;
+  margin-left: 6px;
+  letter-spacing: 0.04em;
+}
+.touch #breath {
+  left: 0;
+  top: 30px;
+  padding: 8px 10px;
+  width: 184px;
+}
+.touch #boatNav {
+  left: auto;
+  right: 0;
+  top: 54px;
+  bottom: auto;
+  min-height: 44px;
+  padding: 8px 11px;
+  gap: 6px;
+}
+.touch #look {
+  top: 102px;
+  left: auto;
+  right: 0;
+  transform: none;
+  padding: 7px 12px;
+  font-size: 10px;
+}
+.touch #hint,
+.touch #challenge {
+  bottom: calc(max(var(--stick), 2 * var(--fin) + 10px) + 16px);
+  width: min(290px, 100%);
+  text-align: center;
+}
+.touch #hint {
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  padding: 12px 6px;
+  white-space: normal;
+}
+.touch #challenge {
+  padding: 0;
+  overflow: hidden;
+}
+.touch #warning {
+  display: block;
+  padding: 16px 6px;
+}
+.touch #redirect {
+  padding: 10px 14px;
+  background: #08515a;
+}
+.touch #redirect kbd {
+  width: auto;
+  padding: 0 6px;
+  font-size: 13px;
+}
+.touch .track {
+  margin-top: 7px;
+}
+.touch #computer {
+  left: 0;
+  top: 0;
+  right: auto;
+  transform: none;
+  box-shadow: none;
+  width: 178px;
+  padding: 9px 10px;
+  border-radius: 15px;
+  background: #021c29c4;
+  font-size: 11px;
+}
+.touch .displayTitle,
+.touch #stop header,
+.touch .gear kbd,
+.touch #launch span,
+.touch #recover span {
+  display: none;
+}
+.touch .mainGauge {
+  padding: 0 0 4px;
+}
+.touch #scubaDepth {
+  font-size: 23px;
+}
+.touch .metrics {
+  padding: 4px 0;
+  row-gap: 2px;
+}
+.touch .gasRow {
+  margin-top: 5px;
+}
+.touch #computer .airBar {
+  height: 4px;
+  margin: 4px 0;
+}
+.touch #stop {
+  padding: 4px;
+}
+.touch #limit {
+  font-size: 11px;
+  margin: 0 0 4px;
+}
+.touch #computer:not([hidden]) + #readings {
+  position: absolute;
+  top: 134px;
+  right: 0;
+}
+.touch dialog[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--top) - var(--bottom));
+  max-width: calc(100vw - var(--left) - var(--right));
+  padding: 12px 18px;
+  top: calc(var(--top) - var(--bottom));
+}
+.touch #columns {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 0;
+  margin: 8px 0;
+  gap: 16px;
+}
+.touch #columns > * {
+  min-width: 0;
+}
+.touch #columns label,
+.touch #close,
+.touch #resume {
+  min-height: 44px;
+}
+.touch #close {
+  width: 44px;
+}
+.touch #resume {
+  margin-left: auto;
+}
+.touch select {
+  min-height: 36px;
+  font-size: 16px;
+}
+.touch input[type="range"] {
+  height: 34px;
+}
+.touch #deck {
+  align-items: flex-start;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+}
+.touch .deckPanel {
+  width: min(376px, 100%);
+  padding: 18px;
+}
+@media (orientation: portrait) {
+  .touch .deckPanel {
+    margin-inline: auto;
+  }
+}
+@media (max-width: 350px) {
+  .touch #boatNav {
+    padding: 6px;
+    font-size: 11px;
+    gap: 2px;
+  }
+  .touch #breath {
+    width: 178px;
+  }
+  .touch #health {
+    position: absolute;
+    top: 80px;
+    margin: 0;
+  }
+  .touch #computer:not([hidden]) + #readings #health {
+    position: static;
+  }
+}
+@media (min-width: 560px) {
+  .touch #boatNav,
+  .touch #look {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 0;
+  }
+  .touch #look {
+    top: 48px;
+  }
+  .touch #hint,
+  .touch #challenge {
+    bottom: 8px;
+    width: min(290px, 100% - 2 * var(--stick) - 24px);
+  }
+  .touch #computer:not([hidden]) + #readings {
+    top: 54px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .touch #actions {
+    bottom: var(--bottom);
+  }
+  .touch #wordmark {
+    top: var(--top);
+  }
+  .touch #computer {
+    padding: 6px 9px;
+  }
+  .touch .mainGauge {
+    float: left;
+    padding: 0;
+    font-size: 12px;
+  }
+  .touch .metrics {
+    border: 0;
+    grid-template-columns: auto;
+    text-align: right;
+    padding: 0;
+  }
+  .touch .metrics span {
+    display: none;
+  }
+  .touch #limit {
+    position: absolute;
+    top: 34px;
+    font-size: 10px;
+  }
+  .touch .deckPanel {
+    width: min(570px, 100%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 14px;
+  }
+  .touch .deckPanel > *,
+  .touch #gearInfo {
+    margin: 0;
+  }
+  .touch .deckTitle {
+    display: none;
+  }
+  .touch .deckPanel h2 {
+    font-size: 21px;
+  }
+  .touch #trip {
+    text-align: right;
+    font-size: 12px;
+  }
+  .touch #gearInfo {
+    font-size: 12px;
+    grid-column: 1 / -1;
+  }
+  .touch #launch {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,4 +1,5 @@
-import { prefs, keys, type Swimmer } from "./swim";
+import { action, bindInput, keys, touch } from "./input";
+import { prefs, type Swimmer } from "./swim";
 import { clamp } from "./math";
 import type { wildlife } from "./wildlife";
 import { instruments, clock } from "./instruments";
@@ -22,21 +23,28 @@ export function ui(
   };
   const { challenge } = fauna;
   const { dive } = state;
+  document.documentElement.classList.toggle("touch", touch);
+  el("touch").hidden = !touch;
+  el("fullscreen").hidden = !document.fullscreenEnabled;
+  if (touch) el("redirect").querySelector("kbd")!.textContent = "Tap";
+  action("redirect", fauna.redirect);
+
   function select(gear: Gear) {
     dive.gear = gear;
     for (const id of ["free", "scuba"])
       el(id).setAttribute("aria-pressed", String(gear === id));
     el("gearInfo").textContent = dive.scuba
       ? "40 m depth limit. Reach 12 m to trigger a 15 s safety stop on ascent. Refill on deck."
-      : "A light kit for quick dives. Power kicks spend breath faster. Hold Space to rise and breathe.";
+      : `A light kit for quick dives. Power kicks spend breath faster. Hold ${
+          touch ? "Rise" : "Space"
+        } to surface and breathe.`;
   }
   function board() {
     if (!dive.aboard) {
       if (!dive.canBoard(state.p)) return;
       dive.board();
     }
-    keys.clear();
-    orbitX = orbitY = 0;
+    clearInput();
     fauna.disengage();
     el("hurt").style.opacity = "0";
     el("blackout").style.opacity = "0";
@@ -61,14 +69,14 @@ export function ui(
   }
   el("recover").onclick = recover;
   function launch() {
-    keys.clear();
+    clearInput();
     el("deck").hidden = true;
     reset();
     showHUD();
   }
   el("free").onclick = () => select("free");
   el("scuba").onclick = () => select("scuba");
-  el("boatNav").onclick = board;
+  action("boatNav", board);
   el("launch").onclick = launch;
 
   let orbitX = 0,
@@ -77,7 +85,7 @@ export function ui(
     el("hud").hidden = !mode.playing || !mode.hud || mode.paused || dive.aboard;
   }
   function pause() {
-    keys.clear();
+    clearInput();
     mode.paused = true;
     showHUD();
     mode.audio?.pause();
@@ -86,6 +94,7 @@ export function ui(
       : "Settings";
     el("resume").textContent = mode.playing ? "Resume" : "Done";
     dialog.showModal();
+    el("columns").scrollTop = 0;
   }
   function resume() {
     dialog.close();
@@ -98,7 +107,8 @@ export function ui(
     resume();
   };
   el("close").onclick = el("resume").onclick = resume;
-  el("settings").onclick = el("pause").onclick = pause;
+  el("settings").onclick = pause;
+  action("pause", pause);
   el("fullscreen").onclick = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -111,19 +121,32 @@ export function ui(
     (el("fullscreen").textContent = document.fullscreenElement
       ? "Exit fullscreen"
       : "Fullscreen");
-  const controls = [
-    ["Swim", "W"],
-    ["Board at surface", "B near boat"],
-    ["Steer", "A / D"],
-    ["Brake", "S"],
-    ["Look around", "Drag"],
-    ["Ascend · Descend", "Space · Ctrl or Q"],
-    ["Power kick", "Shift"],
-    ["Redirect shark", "Tap E when prompted"],
-    ["Camera distance", "Scroll"],
-    ["Free look · HUD", "C · H"],
-    ["Pause", "Esc"],
-  ];
+  const controls = touch
+    ? [
+        ["Swim · Brake", "Stick up · Down"],
+        ["Steer", "Stick left / right"],
+        ["Look around", "Drag the water"],
+        ["Ascend · Descend", "Hold Rise · Dive"],
+        ["Power kick", "Tap Power to toggle"],
+        ["Redirect shark", "Tap the teal prompt"],
+        ["Board at surface", "Tap Board boat"],
+        ["Camera distance", "Pinch the water"],
+        ["Free look", "Tap the eye"],
+        ["Pause", "Tap Ⅱ"],
+      ]
+    : [
+        ["Swim", "W"],
+        ["Board at surface", "B near boat"],
+        ["Steer", "A / D"],
+        ["Brake", "S"],
+        ["Look around", "Drag"],
+        ["Ascend · Descend", "Space · Ctrl or Q"],
+        ["Power kick", "Shift"],
+        ["Redirect shark", "Tap E when prompted"],
+        ["Camera distance", "Scroll"],
+        ["Free look · HUD", "C · H"],
+        ["Pause", "Esc"],
+      ];
   el("controls").innerHTML = controls
     .map(([label, key]) => "<div>" + label + "<kbd>" + key + "</kbd></div>")
     .join("");
@@ -231,32 +254,41 @@ export function ui(
       showHUD();
     }
     if (e.code === "KeyE") fauna.redirect();
-    if (e.code === "KeyC") {
-      state.free = !state.free;
-      if (!state.free) {
-        orbitX = Math.atan2(
-          Math.sin(state.bearing - state.yaw),
-          Math.cos(state.bearing - state.yaw)
-        );
-        orbitY = state.headingPitch - state.pitch;
-      }
-    }
+    if (e.code === "KeyC") toggleLook();
   };
+  function toggleLook() {
+    state.free = !state.free;
+    if (!state.free) {
+      orbitX = Math.atan2(
+        Math.sin(state.bearing - state.yaw),
+        Math.cos(state.bearing - state.yaw)
+      );
+      orbitY = state.headingPitch - state.pitch;
+    }
+  }
+  action("freeLook", toggleLook);
   window.onkeyup = (e) => {
     keys.delete(e.code);
-  };
-  window.onblur = () => {
-    keys.clear();
   };
   document.onvisibilitychange = () => {
     if (document.hidden && mode.playing && !mode.paused && !dive.dead) pause();
   };
-  canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
-  canvas.onpointermove = (e) => {
-    if (!e.buttons || mode.paused || dive.aboard) return;
-    orbitX += e.movementX * 0.004 * prefs.sensitivity;
-    orbitY -= e.movementY * 0.004 * prefs.sensitivity;
-  };
+  const release = bindInput(
+    canvas,
+    () => mode.playing && !mode.paused && !dive.aboard,
+    (dx, dy) => {
+      orbitX += dx * prefs.sensitivity;
+      orbitY += dy * prefs.sensitivity;
+    },
+    (delta) => {
+      prefs.distance = clamp(prefs.distance + delta, 2.2, 7);
+      syncCamera();
+    }
+  );
+  function clearInput() {
+    release();
+    orbitX = orbitY = 0;
+  }
   function orbit(dt: number) {
     const amount = 1 - Math.exp(-24 * dt);
     state.yaw += amount * orbitX;
@@ -264,11 +296,6 @@ export function ui(
     orbitX *= 1 - amount;
     orbitY *= 1 - amount;
   }
-  canvas.onwheel = (e) => {
-    if (mode.paused) return;
-    prefs.distance = clamp(prefs.distance + e.deltaY * 0.004, 2.2, 7);
-    syncCamera();
-  };
   function update() {
     if (dive.aboard) return;
     const t = dive.elapsed;
@@ -281,7 +308,10 @@ export function ui(
     el("timer").textContent = clock(t);
     el("health").textContent =
       state.health < 100 ? "Health " + Math.ceil(state.health) + "%" : "";
-    el("look").hidden = !state.free;
+    if (el("look").hidden === state.free) {
+      el("look").hidden = !state.free;
+      el("freeLook").setAttribute("aria-pressed", String(state.free));
+    }
     el("hurt").style.opacity = String(state.hurt * 0.68);
     const hint = el("hint");
     const game = el("challenge");
@@ -300,7 +330,9 @@ export function ui(
     hint.hidden = challenge.active || (t > 6 && !challenge.feedback);
     hint.textContent = challenge.feedback
       ? challenge.message
+      : touch
+      ? "Stick ↑ to swim   ·   Drag to look"
       : "W to swim   ·   Drag to look   ·   Esc for controls";
   }
-  return { mode, update, orbit, board };
+  return { mode, update, orbit, board, clearInput };
 }

@@ -1,3 +1,4 @@
+import { touch } from "./input";
 import { mooringPoint, rules } from "./dive";
 import type { Swimmer } from "./swim";
 export function clock(seconds: number) {
@@ -16,9 +17,13 @@ export function instruments(state: Swimmer) {
     (Math.atan2(mooringPoint.x - p.x, p.z - mooringPoint.z) - state.yaw) +
     "rad)";
   el("boatLabel").textContent = ready
-    ? "B · Board boat"
+    ? touch
+      ? "Board boat"
+      : "B · Board boat"
     : distance < 8
-    ? "Space · Surface to board"
+    ? touch
+      ? "Rise to board"
+      : "Space · Surface to board"
     : "Boat · " + Math.round(distance) + " m";
   el("boatNav").classList.toggle("ready", ready);
   el("boatNav").toggleAttribute("disabled", !ready);

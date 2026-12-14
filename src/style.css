@@ -14,6 +14,10 @@ body {
   user-select: none;
 }
 canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
   touch-action: none;
   cursor: grab;
@@ -232,6 +236,7 @@ dialog::backdrop {
   backdrop-filter: blur(10px);
 }
 header,
+.prompt,
 footer,
 label,
 #controls div {
@@ -404,7 +409,15 @@ footer button {
 #deadline {
   color: #8fffe7;
 }
+#redirect {
+  display: block;
+  width: 100%;
+  background: none;
+  padding: 0;
+  pointer-events: auto;
+}
 .track {
+  display: block;
   height: 5px;
   background: #ffffff35;
   margin-top: 12px;
