@@ -124,6 +124,13 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
   function redirect() {
     if (!candidate) return false;
     candidate.change("redirect");
+    candidate.side =
+      Math.sign(
+        angle(
+          Math.atan2(player.p.x - candidate.p.x, candidate.p.z - player.p.z) -
+            candidate.yaw
+        )
+      ) || 1;
     touch = candidate;
     candidate = null;
     return true;
@@ -205,9 +212,9 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       goal.copy(player.p).addScaledVector(player.velocity, 0.35);
       goal.y -= 0.15;
       const nose = a.nose.distanceTo(player.p);
-      if (mode === "approach" && nose < 2.65) a.change("close");
+      if (mode === "approach" && nose < 1.96) a.change("close");
       if (
-        nose < (a.bold ? 0.73 : a.space) ||
+        nose < (a.bold ? 0.73 : Math.min(0.97, a.space)) ||
         age > 13 ||
         d > 26 ||
         (mode === "close" && age > 3.6)
@@ -219,6 +226,12 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         }
         a.change(rng() < a.persistence ? "circle" : "retreat");
       }
+    } else if (
+      mode === "redirect" &&
+      age < 0.5 &&
+      a.nose.distanceTo(player.p) > 1.13
+    ) {
+      goal.copy(player.p);
     } else {
       goal
         .copy(p)
@@ -282,7 +295,12 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         const sep = 1.1 + other.length * 0.42;
         if (diff.length() < sep) steer.addScaledVector(diff.normalize(), 1.5);
       }
-      if (!close && a.mode !== "approach" && a.nose.distanceTo(player.p) < 2.1)
+      if (
+        !close &&
+        !away &&
+        a.mode !== "approach" &&
+        a.nose.distanceTo(player.p) < 2.1
+      )
         steer.addScaledVector(a.nose.clone().sub(player.p).normalize(), 1.2);
       const rate = a === whale ? 0.23 : away ? 1.18 : a.shark ? 0.62 : 1.25;
       const err = angle(Math.atan2(steer.x, -steer.z) - a.yaw);
@@ -330,11 +348,11 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
           : 1.32 + 1.47 * a.speed);
       rig.cycle.set(
         a.phase,
-        a.turn * 0.75,
+        -a.turn * 0.75,
         0.73 + 0.22 * sin(t * 1.32 + a.id) + (away ? 0.28 : 0)
       );
     }
-    if (touch && (touch.mode !== "redirect" || touch.age > 1.03)) touch = null;
+    if (touch && (touch.mode !== "redirect" || touch.age > 0.94)) touch = null;
     player.aim = touch?.nose ?? null;
   }
   return {

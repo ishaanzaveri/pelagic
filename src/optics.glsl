@@ -12,10 +12,10 @@ vec3 skyColor(vec3 dir) {
 vec3 oceanColor(vec3 ray,float depth){
  float glow=pow(max(dot(ray,sun),0.),7.);
  float up=clamp(ray.y*.86+.46,0.,1.);
- vec3 water=mix(vec3(.001,.032,.087),vec3(.006,.41,.62),up*up);
- water+=vec3(.19,.72,.77)*glow;
- water+=vec3(.001,.072,.064)*exp(-depth*.095);
- return water*exp(-depth*vec3(.084,.058,.036));
+ vec3 water=mix(vec3(.001,.043,.113),vec3(.006,.37,.68),up*up);
+ water+=vec3(.26,.85,.92)*glow;
+ water+=vec3(.001,.042,.044)*exp(-depth*.095);
+ return water*exp(-depth*vec3(.074,.042,.027));
 }
 // Integrate in-scattering through drifting surface irradiance.
 vec3 transport(vec3 c,vec3 p,float lighting){
@@ -32,10 +32,10 @@ vec3 transport(vec3 c,vec3 p,float lighting){
  vec2 warp=texture2D(oceanMap,q*.069+drift*.25).gb-.5;
  float caustic=texture2D(oceanMap,q*.19+drift+warp*.064).r+
  texture2D(oceanMap,q*.14-drift.yx-warp*.045).r;
- c*=mix(vec3(1.),exp(-vec3(.128,.046,.025)*h)*vec3(.9,1.08,1.16)
+ c*=mix(vec3(1.),exp(-vec3(.091,.04,.022)*h)*vec3(.9,1.08,1.16)
     *(.79+caustic*caustic*1.65*lighting*exp(-h*.072)),smoothstep(0.,.38,h));
  float fog=path*(1.+.012*d)/clarity;
- vec3 tr=exp(-fog*vec3(.147,.077,.063));
+ vec3 tr=exp(-fog*vec3(.12,.073,.065));
  vec3 back=oceanColor(ray,d);
  vec2 origin=cameraPosition.xz-cameraPosition.y*sun.xz/sun.y;
  vec2 stepRay=ray.xz-ray.y*sun.xz/sun.y;
@@ -46,6 +46,6 @@ vec3 transport(vec3 c,vec3 p,float lighting){
    float n=texture2D(oceanMap,uv+drift*.16).a;
    shafts+=smoothstep(.57,.91,n);
  }
- back+=vec3(.11,.32,.33)*(shafts/7.)*(.45+2.1*max(ray.y,0.))*exp(-d*.079);
+ back+=vec3(.13,.38,.39)*(shafts/7.)*(.45+2.1*max(ray.y,0.))*exp(-d*.079);
  return mix(back,c,tr);
 }

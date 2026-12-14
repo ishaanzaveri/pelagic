@@ -1,6 +1,6 @@
 import * as T from "three";
 import { angle, clamp, damp, direction, V, type Vec } from "./math";
-import { collide } from "./terrain";
+import { collide, floor } from "./terrain";
 import { diver } from "./diver";
 export const prefs = {
   quality: 2,
@@ -115,15 +115,25 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       dt
     );
     body.rotation.set(tilt, -state.bearing, roll, "YXZ");
-    const focus = p.clone().add(new V(0, 0.23, 0));
+    const focus = p.clone().add(new V(0, 0.23 * Math.cos(state.pitch), 0));
+    focus.addScaledVector(
+      direction(state.bearing, tilt),
+      -0.48 * Math.abs(Math.sin(state.pitch))
+    );
     const ray = direction(state.yaw, state.pitch).negate();
     const maxDist = prefs.distance;
+    // Flatten the boom near the bottom before resorting to a tight zoom.
+    const clearance = focus.y - floor(focus.x, focus.z) - 0.22;
+    if (-ray.y * maxDist > clearance)
+      ray
+        .copy(direction(state.yaw, Math.asin(clamp(clearance / maxDist, 0, 1))))
+        .negate();
     let limit = maxDist;
     const probe = new V();
     for (let d = 0.25; d < maxDist; d += 0.14) {
       probe.copy(focus).addScaledVector(ray, d);
       if (collide(probe, 0.19).lengthSq() > 0.00001) {
-        limit = Math.max(0.43, d - 0.17);
+        limit = Math.max(0.91, d - 0.15);
         break;
       }
     }
@@ -131,6 +141,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     camera.position.copy(focus).addScaledVector(ray, distance);
     camera.position.y += 0.026 * sin(t * 1.6);
     collide(camera.position, 0.16);
+    if (distance < 1.94) camera.position.y += 0.41 * (1.94 - distance);
     camera.lookAt(focus);
   }
   return { state, update, reset };

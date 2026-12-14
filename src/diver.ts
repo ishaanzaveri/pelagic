@@ -385,7 +385,10 @@ export function diver(scene: T.Scene) {
       power = damp(power, kick, 4, dt);
       phase += dt * (2 + power * 4.1);
       reach = damp(reach, aim ? 1 : 0, aim ? 10 : 4, dt);
-      if (aim) target = body.worldToLocal(aim.clone());
+      if (aim) {
+        const local = body.worldToLocal(aim.clone());
+        if (!target || local.x * target.x >= 0) target = local;
+      }
       if (reach < 0.01) target = null;
       head.rotation.set(
         0.29 + 0.08 * sin(time * 2),

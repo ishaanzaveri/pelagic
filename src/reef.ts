@@ -89,12 +89,12 @@ function batch(
 ) {
   const g = source.geometry;
   const far = g.clone();
-  if (lod) {
+  if (g.index && g.attributes.position.count > 1000) {
     const [index] = simplify.simplify(
       g.index!.array as Uint32Array,
       g.attributes.position.array as Float32Array,
       3,
-      3900,
+      lod ? 2400 : 900,
       0.28
     );
     far.setIndex(new T.BufferAttribute(index, 1));
@@ -110,29 +110,44 @@ function batch(
   };
   const high = make(g, lod ? 75 : 1000),
     low = make(far, 600);
-  const items: { p: Vec; m: T.Matrix4; c: T.Color; r: number }[] = [];
+  type Item = { p: Vec; m: T.Matrix4; c: T.Color; r: number };
+  const cells = new Map<number, Item[]>();
+  const cell = (x: number, z: number) =>
+    Math.floor(x / 24) * 1024 + Math.floor(z / 24);
   function place(p: Vec, r: Vec, yaw = 0, c = new T.Color(1, 1, 1), tilt = 0) {
     const m = new T.Matrix4().compose(
       p,
       new T.Quaternion().setFromEuler(new T.Euler(tilt, yaw, 0, "YXZ")),
       r
     );
-    items.push({ p, m, c, r: r.length() });
+    const key = cell(p.x, p.z);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key)!.push({ p, m, c, r: r.length() });
   }
   function update(p: Vec, frustum: T.Frustum) {
     high.count = low.count = 0;
     const sphere = new T.Sphere();
-    for (const b of items) {
-      const d = p.distanceToSquared(b.p);
-      if (d > (lod ? 33 + 4 * prefs.quality : 65) ** 2) continue;
-      if (d > 110 && !frustum.intersectsSphere(sphere.set(b.p, b.r))) continue;
-      const m = !lod || d < (4 + prefs.quality * 1.7) ** 2 ? high : low;
-      if (m.count >= m.instanceMatrix.count) continue;
-      if (lod && m === low && d > 180 * b.r * b.r * (1 + prefs.quality))
-        continue;
-      m.setMatrixAt(m.count, b.m);
-      m.setColorAt(m.count++, b.c);
-    }
+    const range = lod ? 25 + prefs.quality * 6 : 48 + prefs.quality * 6;
+    for (let x = p.x - range; x < p.x + range + 24; x += 24)
+      for (let z = p.z - range; z < p.z + range + 24; z += 24)
+        for (const b of cells.get(cell(x, z)) ?? []) {
+          const d = p.distanceToSquared(b.p);
+          if (d > range * range) continue;
+          if (
+            d > (lod ? 12 : 75) &&
+            !frustum.intersectsSphere(sphere.set(b.p, b.r))
+          )
+            continue;
+          const cutoff = lod
+            ? (2.6 + prefs.quality * 1.24) * Math.min(1.5, b.r)
+            : 10 + 2 * prefs.quality;
+          const m = d < cutoff ** 2 ? high : low;
+          if (m.count >= m.instanceMatrix.count) continue;
+          if (lod && m === low && d > 141 * b.r * b.r * (1 + prefs.quality))
+            continue;
+          m.setMatrixAt(m.count, b.m);
+          m.setColorAt(m.count++, b.c);
+        }
     for (const m of [high, low]) {
       m.visible = m.count > 0;
       m.instanceMatrix.needsUpdate = true;
@@ -156,10 +171,18 @@ export async function reef(scene: T.Scene) {
     blades = batch(scene, grass(), false);
   const batches = corals.map((mesh, i) => {
     const mat = mesh.material;
-    if (i === 2) mat.color.setRGB(1.8, 0.86, 0.68);
+    if (i === 2) mat.color.setRGB(2.2, 0.61, 0.49);
+    else mat.color.setRGB(1.58, 1.08, 0.91);
     mat.metalness = 0;
     mat.roughness = 0.82;
     immerse(mat, "coral" + i, (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+      #include <map_fragment>
+      diffuseColor.rgb*=vec3(1.2,1.,.94);
+      diffuseColor.rgb+=vec3(.065,.014,.003)*texture2D(oceanMap,pelagicPos.xz*2.).a;`
+      );
       if (i === 2 || i === 5)
         s.vertexShader =
           "uniform float clockTime;\n" +
