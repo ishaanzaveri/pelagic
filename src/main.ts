@@ -1,3 +1,5 @@
+import { shoals } from "./shoals";
+import { reef, mooring } from "./reef";
 import { wildlife } from "./wildlife";
 import * as T from "three";
 import { ocean } from "./ocean";
@@ -21,7 +23,12 @@ async function start() {
     tiles = terrain(scene),
     player = swim(scene, camera);
   const { state } = player;
-  const fauna = await wildlife(scene, state);
+  const [fauna, coral] = await Promise.all([
+    wildlife(scene, state),
+    reef(scene),
+  ]);
+  const boat = mooring(scene);
+  const fish = shoals(scene);
   function resize() {
     camera.aspect = innerWidth / innerHeight;
     camera.fov = prefs.fov;
@@ -67,6 +74,15 @@ async function start() {
     }
     light(camera, time);
     tiles(camera.position);
+    coral(camera);
+    boat(time);
+    fish(
+      camera.position,
+      state.p,
+      location.hash === "#title" ? [] : fauna.all,
+      dt,
+      time
+    );
     renderer.render(scene, camera);
   });
 }

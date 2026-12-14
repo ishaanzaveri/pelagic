@@ -27,3 +27,5 @@ Poly Haven, [CC0 1.0 Universal](https://polyhaven.com/license). Local 1K diffuse
 ## Runtime
 
 Three.js and its GLTFLoader are distributed under the [MIT License](./public/three-LICENSE.txt). The diver, scenery geometry, water effects, interface artwork and synthesized audio are original to this project.
+
+[meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine, [MIT license](./public/meshoptimizer-LICENSE.md), generates lower-detail coral meshes.

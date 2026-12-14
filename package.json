@@ -7,11 +7,14 @@
     "build": "tsc --noEmit && vite build --base=./",
     "preview": "vite preview"
   },
-  "dependencies": { "three": "0.180.0" },
+  "dependencies": {
+    "meshoptimizer": "^0.22.0",
+    "three": "0.180.0"
+  },
   "devDependencies": {
     "@types/three": "^0.180.0",
+    "playwright": "^1.56.1",
     "typescript": "~5.9.3",
-    "vite": "^6.4.1",
-    "playwright": "^1.56.1"
+    "vite": "^6.4.1"
   }
 }
