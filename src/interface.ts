@@ -17,6 +17,8 @@ export function ui(
     audio: null as ReturnType<typeof sound> | null,
   };
   let redirected = 0;
+  let orbitX = 0,
+    orbitY = 0;
   function showHUD() {
     el("hud").hidden = !mode.playing || !mode.hud || mode.paused;
   }
@@ -155,7 +157,16 @@ export function ui(
       showHUD();
     }
     if (e.code === "KeyE" && redirect()) redirected = 1.25;
-    if (e.code === "KeyC") state.free = !state.free;
+    if (e.code === "KeyC") {
+      state.free = !state.free;
+      if (!state.free) {
+        orbitX = Math.atan2(
+          Math.sin(state.bearing - state.yaw),
+          Math.cos(state.bearing - state.yaw)
+        );
+        orbitY = state.headingPitch - state.pitch;
+      }
+    }
   };
   window.onkeyup = (e) => keys.delete(e.code);
   window.onblur = () => keys.clear();
@@ -165,13 +176,16 @@ export function ui(
   canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
   canvas.onpointermove = (e) => {
     if (!e.buttons || mode.paused) return;
-    state.yaw += e.movementX * 0.004 * prefs.sensitivity;
-    state.pitch = clamp(
-      state.pitch - e.movementY * 0.004 * prefs.sensitivity,
-      -1.46,
-      1.46
-    );
+    orbitX += e.movementX * 0.004 * prefs.sensitivity;
+    orbitY -= e.movementY * 0.004 * prefs.sensitivity;
   };
+  function orbit(dt: number) {
+    const amount = 1 - Math.exp(-24 * dt);
+    state.yaw += amount * orbitX;
+    state.pitch = clamp(state.pitch + amount * orbitY, -1.46, 1.46);
+    orbitX *= 1 - amount;
+    orbitY *= 1 - amount;
+  }
   canvas.onwheel = (e) => {
     if (mode.paused) return;
     prefs.distance = clamp(prefs.distance + e.deltaY * 0.004, 2.2, 7);
@@ -194,5 +208,5 @@ export function ui(
         ? "E  ·  Redirect shark"
         : "W to swim   ·   Drag to look   ·   Esc for controls";
   }
-  return { mode, update };
+  return { mode, update, orbit };
 }

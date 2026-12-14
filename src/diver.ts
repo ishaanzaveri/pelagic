@@ -212,11 +212,11 @@ function limb(root: T.Group, s: number) {
     reach: number
   ) => {
     const k = s * sin(phase);
-    hip.rotation.x = 0.44 * k * power + 0.055 * sin(time * 1.7 + s);
+    hip.rotation.x = 0.355 * k * power + 0.055 * sin(time * 1.7 + s);
     hip.rotation.y = s * (0.055 + 0.052 * (1 - power));
     shin.rotation.x = -(
       0.11 +
-      0.38 * power * (1 + s * sin(phase - 0.95)) * 0.5
+      0.31 * power * (1 + s * sin(phase - 0.95)) * 0.5
     );
     foot.rotation.x = 0.22 + 0.23 * s * sin(phase - 1.38) * power;
     for (let i = 0; i < attr.count; i++) {
@@ -392,7 +392,11 @@ export function diver(scene: T.Scene) {
       if (reach < 0.01) target = null;
       head.rotation.set(
         0.29 + 0.08 * sin(time * 2),
-        clamp(-look, -0.82, 0.82),
+        clamp(
+          target ? -Math.atan2(target.x, -target.z) * reach : -look,
+          -0.82,
+          0.82
+        ),
         hurt * 0.28
       );
       for (const update of legs) update(phase, power, time, target, reach);

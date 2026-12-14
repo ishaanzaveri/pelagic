@@ -109,6 +109,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     add(3, 2.7 + i * 0.1, -14 + i * 3, -3, -49 + 2 * i, 2.75)
   );
   const whale = add(4, 15.8, -61, -12, -86, 1.69);
+  whale.yaw = Math.PI * 0.5;
   const turtles = [
     add(5, 1.13, 5, -3.7, -16, 0.48),
     add(5, 1.22, -9, -5.2, -36, 0.52),
@@ -156,8 +157,8 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     if (!a.shark) {
       if (a === whale) {
         goal.set(
-          105 * cos(t * 0.018 + 1.32),
-          -10 + 9.2 * cos(t * 0.045 - 2.5),
+          105 * cos(t * 0.018 + 0.34),
+          -11 + 9.65 * cos(t * 0.058 - 3.77),
           -88 + 9 * sin(t * 0.037)
         );
       } else if (turtles.includes(a)) {
@@ -177,6 +178,14 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
             .addScaledVector(player.velocity, 2)
             .add(new V(i * 2 - 3, 1.6, -3 - i));
       }
+      return;
+    }
+    if (
+      prefs.curiosity === 0 &&
+      !["cruise", "redirect", "retreat"].includes(mode)
+    ) {
+      a.change("cruise");
+      a.roam();
       return;
     }
     a.cooldown -= dt;
@@ -255,8 +264,7 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
     group.visible = true;
     hero.group.visible = false;
     candidate = null;
-    if (t - lastBite > 10)
-      player.health = Math.min(100, player.health + dt * 0.85);
+
     for (const a of all) {
       const { p, goal, length, rig } = a,
         d = p.distanceTo(player.p);
@@ -278,6 +286,12 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         candidate = a;
       const away = a.mode === "redirect" || a.mode === "retreat";
       const steer = goal.clone().sub(p).normalize();
+      if (!a.shark)
+        steer.y = clamp(
+          (goal.y - p.y) * (a === whale ? 0.15 : 0.56),
+          -0.46,
+          0.46
+        );
       const probe = a.nose.clone().addScaledVector(heading, 1.3);
       const clearance = a === whale ? 2.6 : a.shark ? 0.96 : 0.53;
       if (probe.y < floor(probe.x, probe.z) + clearance) steer.y += 1.1;
@@ -320,23 +334,27 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       );
       p.addScaledVector(direction(a.yaw, a.pitch), step * a.speed);
       collide(p, clearance);
-      p.y = Math.min(a.shark ? -0.84 : a === whale ? -1.45 : -0.13, p.y);
+
       // Keep the entire longitudinal axis clear of reef and swimmer.
       const forward = direction(a.yaw, a.pitch);
       for (const k of [-0.37, 0.38]) {
         const point = p.clone().addScaledVector(forward, length * k);
         p.add(collide(point, clearance * 0.64));
-        const awayFromDiver = point.sub(player.p),
-          minGap = length * 0.103 + 0.3;
-        if (awayFromDiver.length() < minGap)
-          p.addScaledVector(
-            awayFromDiver.normalize(),
-            minGap -
-              p.distanceTo(
-                player.p.clone().addScaledVector(forward, -length * k)
-              )
-          );
       }
+      // Resolve the closest point on a capsule to protect the mid-body too.
+      const along = clamp(
+        player.p.clone().sub(p).dot(forward),
+        -length * 0.36,
+        length * 0.38
+      );
+      const awayFromDiver = p
+        .clone()
+        .addScaledVector(forward, along)
+        .sub(player.p);
+      const penetration = length * 0.103 + 0.3 - awayFromDiver.length();
+      if (penetration > 0)
+        p.addScaledVector(awayFromDiver.normalize(), penetration);
+      p.y = Math.min(p.y, a.shark ? -0.82 : a === whale ? -1.45 : -0.13);
       if (!rig.group.visible) continue;
       rig.group.rotation.set(-a.pitch, Math.PI - a.yaw, a.turn * 0.21, "YXZ");
       a.phase +=
@@ -353,6 +371,8 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       );
     }
     if (touch && (touch.mode !== "redirect" || touch.age > 0.94)) touch = null;
+    if (t - lastBite > 10)
+      player.health = Math.min(100, player.health + dt * 0.85);
     player.aim = touch?.nose ?? null;
   }
   return {

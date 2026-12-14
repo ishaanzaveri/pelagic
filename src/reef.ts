@@ -1,3 +1,5 @@
+import { branches } from "./branches";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as T from "three";
 import { MeshoptSimplifier as simplify } from "meshoptimizer";
@@ -169,6 +171,7 @@ export async function reef(scene: T.Scene) {
   await simplify.ready;
   const stones = batch(scene, limestone(), false),
     blades = batch(scene, grass(), false);
+  const thickets = batch(scene, branches(), true);
   const batches = corals.map((mesh, i) => {
     const mat = mesh.material;
     if (i === 2) mat.color.setRGB(2.2, 0.61, 0.49);
@@ -183,6 +186,26 @@ export async function reef(scene: T.Scene) {
       diffuseColor.rgb*=vec3(1.2,1.,.94);
       diffuseColor.rgb+=vec3(.065,.014,.003)*texture2D(oceanMap,pelagicPos.xz*2.).a;`
       );
+      if (i === 2) {
+        s.vertexShader =
+          "varying vec2 fan;\n" +
+          s.vertexShader.replace(
+            "#include <project_vertex>",
+            "fan=position.xy;\n #include <project_vertex>"
+          );
+        s.fragmentShader =
+          "varying vec2 fan;\n" +
+          s.fragmentShader.replace(
+            "#include <map_fragment>",
+            `
+         #include <map_fragment>
+         vec2 q=fan+vec2(0.,.97);
+         float veins=abs(sin(atan(q.x,q.y)*49.+texture2D(oceanMap,q*.25).a*5.));
+         float lace=texture2D(oceanMap,q*1.8).r;
+         if(q.y>.17 && veins>.36 && lace<.1)discard;
+         diffuseColor.rgb=mix(vec3(.31,.058,.042),diffuseColor.rgb,veins)*(.62+lace*1.4);`
+          );
+      }
       if (i === 2 || i === 5)
         s.vertexShader =
           "uniform float clockTime;\n" +
@@ -231,6 +254,16 @@ export async function reef(scene: T.Scene) {
         0.28 + rand() * 0.46,
         0.68 + rand() * 0.24
       );
+      if ((i === 0 || i === 2) && w > 0.7) {
+        const spread = radius * 0.9;
+        thickets.place(
+          new V(pos.x, base - 0.035, pos.z),
+          new V(spread, sy, spread),
+          theta,
+          color
+        );
+        if (type === 2 || i === 2) continue;
+      }
       batches[type].place(
         pos,
         new V(radius, sy, radius),
@@ -328,7 +361,7 @@ export async function reef(scene: T.Scene) {
         camera.matrixWorldInverse
       )
     );
-    for (const b of [stones, blades, ...batches])
+    for (const b of [stones, blades, thickets, ...batches])
       b.update(camera.position, frustum);
   };
 }
@@ -339,7 +372,7 @@ export function mooring(scene: T.Scene) {
   const white = material(0xe5e4da),
     black = material(0x102432),
     metal = material(0x899fa6);
-  boat.position.set(-4, 0, 4);
+  boat.position.set(-5.7, 0, 4);
   const shape = new T.Shape();
   shape.moveTo(-1.28, 3.1);
   shape.lineTo(-1.32, -0.7);
@@ -376,7 +409,50 @@ export function mooring(scene: T.Scene) {
       y,
       0
     );
-  part(new T.BoxGeometry(1.24, 1.21, 0.74), white, 0, 1.04, 0);
+
+  const teal = material(0x14506c, 0.3);
+  const pane = material(0x336278, 0.16);
+  part(new RoundedBoxGeometry(1.24, 0.97, 0.74, 4, 0.08), white, 0, 0.97, 0);
+  part(
+    new RoundedBoxGeometry(1.2, 0.64, 0.17, 4, 0.048),
+    pane,
+    0,
+    1.67,
+    0.23
+  ).rotation.x = -0.19;
+  part(
+    new RoundedBoxGeometry(1.39, 0.35, 0.58, 4, 0.12),
+    white,
+    0,
+    0.97,
+    -1.01
+  );
+  part(new RoundedBoxGeometry(1.39, 0.47, 0.19, 4, 0.07), teal, 0, 1.24, -1.26);
+  part(
+    new T.TorusGeometry(0.18, 0.022, 8, 32),
+    black,
+    0.29,
+    1.31,
+    -0.47
+  ).rotation.x = 0.4;
+  part(
+    new T.CylinderGeometry(0.016, 0.026, 1.57),
+    white,
+    -0.64,
+    3.17,
+    0.12
+  ).rotation.x = -0.13;
+  part(new T.CylinderGeometry(0.23, 0.23, 0.19, 30), white, 0, 2.54, 0.78);
+  for (const h of [0.19, 0.49]) {
+    const trim = new T.ExtrudeGeometry(shape, {
+      depth: 0.038,
+      bevelThickness: 0.012,
+      bevelSize: 0.098,
+      bevelSegments: 3,
+    }).rotateX(-Math.PI / 2);
+    part(trim, h > 0.2 ? black : teal, 0, h, 0);
+  }
+
   for (const s of [-1, 1]) {
     for (const z of [-0.85, 1.1])
       part(
@@ -386,17 +462,66 @@ export function mooring(scene: T.Scene) {
         1.46,
         z
       );
-    part(new T.BoxGeometry(0.53, 1.04, 0.56), black, s * 0.56, 0.26, -3.38);
+
+    const pts = [
+      new V(s * 1.29, 0.51, -1.9),
+      new V(s * 1.25, 0.9, -1.81),
+      new V(s * 1.23, 0.91, 0.93),
+      new V(s * 0.92, 0.97, 2.61),
+      new V(0, 1.02, 3.94),
+    ];
+    part(
+      new T.TubeGeometry(new T.CatmullRomCurve3(pts), 36, 0.024, 8),
+      metal,
+      0,
+      0,
+      0
+    );
+    for (const z of [-0.1, 1.24])
+      part(new T.CylinderGeometry(0.02, 0.02, 0.46), metal, 1.22 * s, 0.72, z);
+    part(
+      new RoundedBoxGeometry(0.61, 0.95, 0.73, 5, 0.18),
+      black,
+      s * 0.56,
+      0.41,
+      -3.39
+    ).rotation.x = -0.16;
+    part(
+      new RoundedBoxGeometry(0.62, 0.074, 0.74, 4, 0.034),
+      teal,
+      s * 0.56,
+      0.52,
+      -3.41
+    );
+    part(
+      new T.CylinderGeometry(0.091, 0.086, 0.45, 16).rotateX(Math.PI * 0.5),
+      metal,
+      s * 0.56,
+      -0.77,
+      -3.46
+    );
+    for (let k = 0; k < 3; k++) {
+      const a = (tau * k) / 3;
+      const prop = part(
+        new T.SphereGeometry(0.14, 12, 9),
+        metal,
+        s * 0.56 + 0.123 * sin(a),
+        -0.77 + 0.123 * cos(a),
+        -3.69
+      );
+      prop.scale.set(0.39, 1, 0.22);
+      prop.rotation.z = -a;
+    }
     part(new T.BoxGeometry(0.19, 0.83, 0.24), black, s * 0.56, -0.55, -3.38);
   }
-  part(new T.BoxGeometry(2.08, 0.12, 2.62), white, 0, 2.43, 0.2);
+  part(new RoundedBoxGeometry(2.08, 0.12, 2.62, 4, 0.056), white, 0, 2.43, 0.2);
   const anchor = new V(-6, floor(-6, 11), 11);
   const line = new T.Mesh(
     new T.TubeGeometry(
       new T.CatmullRomCurve3([
         anchor,
         new V(-5.36, -2.45, 9.78),
-        new V(-4, 0.25, 7.8),
+        new V(-5.7, 0.56, 7.8),
       ]),
       32,
       0.026,
@@ -408,7 +533,7 @@ export function mooring(scene: T.Scene) {
   const block = new T.Mesh(new T.BoxGeometry(0.61, 0.28, 0.46), metal);
   block.position.copy(anchor);
   scene.add(block);
-  obstacle({ p: new V(-4, 0, 4), r: new V(1.48, 0.73, 3.93) });
+  obstacle({ p: new V(-5.7, 0, 4), r: new V(1.48, 0.73, 3.93) });
   return (t: number) => {
     boat.position.y = 0.068 * sin(t * 1.26);
     boat.rotation.z = 0.043 * sin(t * 0.88);

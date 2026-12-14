@@ -74,22 +74,42 @@ export function ocean(scene: T.Scene) {
  }`,
     })
   );
+  // Copy the opaque pass only for shots at the waterline. This keeps
+  // refraction out of the cost of a normal submerged frame.
+  const viewport = { value: new T.Vector2() };
+  const image = { value: new T.FramebufferTexture(1, 1) };
   const surface = new T.Mesh(
-    new T.PlaneGeometry(340, 340, 300, 300).rotateX(-Math.PI / 2),
+    new T.PlaneGeometry(340, 340, 192, 192).rotateX(-Math.PI / 2),
     new T.ShaderMaterial({
       side: T.DoubleSide,
-      uniforms: water,
+      uniforms: { ...water, viewport, opaqueScene: image },
       transparent: true,
       depthWrite: false,
+      forceSinglePass: true,
       vertexShader:
         optics +
         `
  varying vec3 p;
- void main(){p=(modelMatrix*vec4(position,1.)).xyz;p.y=swell(p.xz);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+ void main(){
+    vec3 dense=position*(.055+.945*abs(position)/170.);
+    p=(modelMatrix*vec4(dense,1.)).xyz;
+    p.y=swell(p.xz);
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+ }`,
       fragmentShader: optics + surfaceShader,
     })
   );
   surface.renderOrder = 1;
+  surface.onBeforeRender = (renderer, _, camera) => {
+    if (camera.position.y < -0.24) return;
+    const { x, y } = renderer.getDrawingBufferSize(viewport.value);
+    if (image.value.image.width !== x || image.value.image.height !== y) {
+      image.value.dispose();
+      image.value = new T.FramebufferTexture(x, y);
+      image.value.minFilter = image.value.magFilter = T.LinearFilter;
+    }
+    renderer.copyFramebufferToTexture(image.value);
+  };
   const rng = random(345);
   const plankton = new T.BufferGeometry();
   plankton.setAttribute(
@@ -124,7 +144,7 @@ export function ocean(scene: T.Scene) {
   return (cam: T.Camera, time: number) => {
     water.clockTime.value = time;
     const p = cam.position;
-    surface.position.set(Math.round(p.x), 0, Math.round(p.z));
+    surface.position.set(p.x, 0, p.z);
     dome.position.copy(p);
     sun.target.position.copy(p);
     sun.position.copy(p).add(new V(15, 33, -16.5));

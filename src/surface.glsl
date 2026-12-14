@@ -1,3 +1,5 @@
+uniform sampler2D opaqueScene;
+uniform vec2 viewport;
 varying vec3 p;
 void main(){
  vec2 q=p.xz;
@@ -17,8 +19,18 @@ void main(){
  reflected+=vec3(.66,1.05,1.03)*pow(max(0.,dot(r,sun)),6.)*(.52+slope.x);
  vec3 under=mix(reflected,skyColor(exitRay),smoothstep(.01,.4,exitRay.y)*(1.-f));
  vec3 above=skyColor(bounce)+glint*vec3(7.,6.,4.);
- vec3 c=mix(transport(under,p,0.),above,smoothstep(-.04,.04,cameraPosition.y-swell(cameraPosition.xz)));
- gl_FragColor=vec4(c,cameraPosition.y>swell(cameraPosition.xz)?.15+.84*f+glint:.97-.36*smoothstep(.0,.35,exitRay.y));
+ float air=smoothstep(-.08,.08,cameraPosition.y-swell(cameraPosition.xz));
+ vec3 c=mix(transport(under,p,0.),above,air);
+ gl_FragColor=vec4(c,.97-.36*smoothstep(.0,.35,exitRay.y));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
+ if(air>0.){
+   vec3 transmitted=refract(r,n,.75);
+   vec2 offset=(viewMatrix*vec4(transmitted-r,0.)).xy;
+   vec2 uv=gl_FragCoord.xy/viewport;
+   vec3 bed=texture2D(opaqueScene,clamp(uv+offset*vec2(.062,.096),0.,1.)).rgb;
+   float fresnel=clamp(.066+.92*f+glint,0.,1.);
+   gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(bed,gl_FragColor.rgb,fresnel),air);
+   gl_FragColor.a=mix(gl_FragColor.a,1.,air);
+ }
 }

@@ -27,6 +27,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     pitch: -0.12,
     bearing: 0,
     free: false,
+    headingPitch: 0,
     aim: null as Vec | null,
     hurt: 0,
     health: 100,
@@ -72,11 +73,10 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       state.aim,
       state.hurt
     );
+    if (!state.free) state.headingPitch = state.pitch;
     const pitch = vertical
       ? (forward ? 0.73 : 1.21) * vertical
-      : state.free
-      ? 0
-      : state.pitch;
+      : state.headingPitch;
     const axis = direction(state.bearing, pitch);
     if (!forward && vertical) axis.set(0, vertical, 0);
     if (active)
@@ -115,7 +115,12 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       dt
     );
     body.rotation.set(tilt, -state.bearing, roll, "YXZ");
+    const follow = Math.max(0, Math.cos(state.yaw - state.bearing));
     const focus = p.clone().add(new V(0, 0.23 * Math.cos(state.pitch), 0));
+    focus.addScaledVector(
+      direction(state.yaw + Math.PI / 2),
+      0.24 * follow * state.effort
+    );
     focus.addScaledVector(
       direction(state.bearing, tilt),
       -0.48 * Math.abs(Math.sin(state.pitch))

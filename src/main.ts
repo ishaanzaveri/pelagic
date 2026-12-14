@@ -3,7 +3,7 @@ import { wildlife } from "./wildlife";
 import { shoals } from "./shoals";
 import * as T from "three";
 import { ocean, water } from "./ocean";
-import { terrain } from "./terrain";
+import { terrain, loadTerrainMaps } from "./terrain";
 import { prefs, swim } from "./swim";
 import { clamp } from "./math";
 import { ui } from "./interface";
@@ -21,13 +21,17 @@ async function start() {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(60, 1, 0.045, 450);
   const { state, reset, update } = swim(scene, camera);
-  const loading = Promise.all([wildlife(scene, state), reef(scene)]);
+  const animals = wildlife(scene, state);
+  await loadTerrainMaps();
+  const loading = Promise.all([animals, reef(scene)]);
   const light = ocean(scene),
     tiles = terrain(scene),
     boat = mooring(scene),
     fish = shoals(scene);
   const [fauna, coral] = await loading;
+  let resized = true;
   function resize() {
+    resized = true;
     camera.aspect = innerWidth / innerHeight;
     camera.fov = prefs.fov;
     camera.updateProjectionMatrix();
@@ -40,6 +44,7 @@ async function start() {
   window.addEventListener("resize", resize);
   const hud = ui(canvas, state, resize, fauna.redirect);
   let time = 0,
+    respawn = 0,
     diveTime = 0,
     last = performance.now();
   function tick(dt: number) {
@@ -48,14 +53,15 @@ async function start() {
     state.body.visible = playing;
     if (playing) {
       diveTime += dt;
+      hud.orbit(dt);
       update(dt, diveTime);
       fauna.update(dt, diveTime);
       if (state.health <= 0) {
         reset();
-        diveTime = 0;
+        respawn = diveTime;
       }
       audio?.update(camera, state, fauna, diveTime);
-      hud.update(diveTime, dt, fauna.near);
+      hud.update(diveTime - respawn, dt, fauna.near);
     } else {
       fauna.title(time);
       camera.position.set(
@@ -73,6 +79,7 @@ async function start() {
     boat(time);
     fish(camera.position, state.p, hud.mode.playing ? fauna.all : [], dt, time);
     renderer.render(scene, camera);
+    resized = false;
   }
   // A deterministic clock and scene access for local browser regression tests.
   let manual = false;
@@ -101,7 +108,7 @@ async function start() {
     last = now;
     if (document.hidden || manual) return;
     if (!hud.mode.paused) tick(dt);
-    if (!hud.mode.paused || renderer.info.render.frame < 2) render(dt);
+    if (!hud.mode.paused || resized) render(dt);
   });
 }
 start().catch((e) => {

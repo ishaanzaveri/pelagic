@@ -15,8 +15,8 @@ void tiger(inout vec3 c){
   c+=vec3(.18,.18,.16)*(1.-smoothstep(-.092,-.062,y+.009*speckle))*(1.-smoothstep(.2,.32,side));
   for(int i=0;i<5;i++){
    float u=float(i);
-   float slit=abs(z-.451-u*.024+.94*y*y+.14*y);
-   c*=1.-.71*(1.-smoothstep(.001,.007,slit))*(1.-smoothstep(.052,.103,abs(y-.003)+u*.004))*smoothstep(.16,.19,side);
+   float slit=abs(z-.444-u*.025+1.76*y*y+.125*y+.012*y*sin(clockTime*3.+u*.3)+.001*grain);
+   c*=1.-.71*(1.-smoothstep(.0007,.0064,slit))*(1.-smoothstep(.052,.103,abs(y-.003)+u*.004))*smoothstep(.16,.19,side);
   }
   float eye=length(vec2(z-.777,y-.015));
   if(side>.117){

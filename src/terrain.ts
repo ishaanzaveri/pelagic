@@ -23,14 +23,24 @@ export function floor(x: number, z: number) {
   );
 }
 const loader = new T.TextureLoader();
-export function texture(name: string, normal = false) {
-  const t = loader.load(
-    "./textures/" + name + (normal ? "_nor_gl" : "_diff") + "_1k.jpg"
+const maps = new Map<string, T.Texture>();
+export async function loadTerrainMaps() {
+  await Promise.all(
+    ["sand_02", "rock_surface"].flatMap((name) =>
+      [true, false].map(async (normal) => {
+        const url =
+          "./textures/" + name + (normal ? "_nor_gl" : "_diff") + "_1k.jpg";
+        const t = await loader.loadAsync(url);
+        if (!normal) t.colorSpace = T.SRGBColorSpace;
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.anisotropy = 4;
+        maps.set(name + normal, t);
+      })
+    )
   );
-  if (!normal) t.colorSpace = T.SRGBColorSpace;
-  t.wrapS = t.wrapT = T.RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
+}
+export function texture(name: string, normal = false) {
+  return maps.get(name + normal)!;
 }
 export function terrain(scene: T.Scene) {
   const sand = texture("sand_02"),
