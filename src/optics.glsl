@@ -44,8 +44,8 @@ vec3 transport(vec3 c,vec3 p,float lighting){
  for(int i=0;i<7;i++){
    vec2 uv=(origin+stepRay*reach*(float(i)+.5)/7.)*.048;
    float n=texture2D(oceanMap,uv+drift*.16).a;
-   shafts+=smoothstep(.49,.84,n);
+   shafts+=smoothstep(.57,.91,n);
  }
- back+=vec3(.058,.21,.23)*(shafts/7.)*(.45+2.1*max(ray.y,0.))*exp(-d*.079);
+ back+=vec3(.11,.32,.33)*(shafts/7.)*(.45+2.1*max(ray.y,0.))*exp(-d*.079);
  return mix(back,c,tr);
 }
