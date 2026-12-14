@@ -56,6 +56,13 @@ try {
     );
   console.log("Shallows 1080p FPS", await fps());
   await shot("dive");
+  // Let the first pass play out without a redirect or any evasive input.
+  await page.waitForFunction(
+    () => document.getElementById("health").textContent === "Health 80%",
+    null,
+    { timeout: 12000 }
+  );
+  await shot("ignored");
   await page.keyboard.down("w");
   await page.keyboard.down("Shift");
   console.log("Swimming 1080p FPS", await fps());

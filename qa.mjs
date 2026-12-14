@@ -208,6 +208,10 @@ try {
   const profile = () => page.evaluate(() => window.simulation.state.dive);
   await key("b");
   assert.equal((await profile()).aboard, false);
+  await page.evaluate(() => (window.simulation.state.dive.air = 0.18));
+  await step(1);
+  assert.ok(await page.locator("#breath.low").isVisible());
+  await shot("lowBreath");
   await page.evaluate(() => (window.simulation.state.dive.air = 0.0005));
   await step(10);
   assert.equal((await profile()).aboard, true);
@@ -233,7 +237,7 @@ try {
   await key("c");
   await page.mouse.move(220, 220);
   await page.mouse.down();
-  await page.mouse.move(590, 285, { steps: 5 });
+  await page.mouse.move(530, 244, { steps: 5 });
   await page.mouse.up();
   await step(50);
   await shot("rig");
@@ -244,6 +248,11 @@ try {
   await hold("Space", 570);
   assert.ok(Math.abs((await state())[0][1] + 5) < 0.01);
   await shot("stop");
+  const atStop = await profile();
+  await key("Escape");
+  await step(120);
+  assert.deepEqual(await profile(), atStop);
+  await key("Escape");
   await hold("q", 100);
   const partial = (await profile()).stop;
   assert.ok(partial < 15 && partial > 0);
