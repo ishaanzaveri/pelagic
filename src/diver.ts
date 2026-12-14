@@ -136,7 +136,7 @@ function limb(root: T.Group, s: number) {
   const carbon = material(0xffffff, 0.31);
   carbon.vertexColors = true;
   carbon.side = T.DoubleSide;
-  attach(foot, blade, carbon);
+  const fin = attach(foot, blade, carbon);
   const shoulder = joint(root, s * 0.193, -0.01, -0.475);
   loft(shoulder, suit, [
     [-0.07, 0.01, 0.01],
@@ -209,8 +209,18 @@ function limb(root: T.Group, s: number) {
     power: number,
     time: number,
     target: Vec | null,
-    reach: number
+    reach: number,
+    aboard: boolean
   ) => {
+    fin.visible = !aboard;
+    if (aboard) {
+      hip.rotation.set(0.05, s * 0.08, 0);
+      shin.rotation.x = -0.09;
+      foot.rotation.x = 1.28;
+      shoulder.rotation.set(0.09 + 0.03 * sin(time), s * 0.1, 0);
+      elbow.rotation.set(0.2, -s * 0.07, 0);
+      return;
+    }
     const k = s * sin(phase);
     hip.rotation.x = 0.355 * k * power + 0.055 * sin(time * 1.7 + s);
     hip.rotation.y = s * (0.055 + 0.052 * (1 - power));
@@ -380,7 +390,8 @@ export function diver(scene: T.Scene) {
       kick: number,
       look: number,
       aim: Vec | null,
-      hurt: number
+      hurt: number,
+      aboard = false
     ) {
       power = damp(power, kick, 4, dt);
       phase += dt * (2 + power * 4.1);
@@ -391,7 +402,7 @@ export function diver(scene: T.Scene) {
       }
       if (reach < 0.01) target = null;
       head.rotation.set(
-        0.29 + 0.08 * sin(time * 2),
+        aboard ? -1.26 + 0.04 * sin(time) : 0.29 + 0.08 * sin(time * 2),
         clamp(
           target ? -Math.atan2(target.x, -target.z) * reach : -look,
           -0.82,
@@ -399,7 +410,8 @@ export function diver(scene: T.Scene) {
         ),
         hurt * 0.28
       );
-      for (const update of legs) update(phase, power, time, target, reach);
+      for (const update of legs)
+        update(phase, power, time, target, reach, aboard);
       return sin(phase * 2) * power;
     },
   };

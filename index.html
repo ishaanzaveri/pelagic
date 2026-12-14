@@ -61,7 +61,69 @@
         </button>
       </div>
     </main>
+    <section id="deck" hidden>
+      <div class="deckPanel">
+        <div class="deckTitle">Tiger Beach &nbsp; / &nbsp; On deck</div>
+        <h2>Choose your dive</h2>
+        <p id="trip"></p>
+        <button id="free" class="gear" aria-pressed="true">
+          <svg viewBox="0 0 40 40">
+            <path
+              d="M6 15 Q20 9 34 15 L32 24 Q30 28 24 26 L20 21 16 26 Q10 28 8 24 Z M34 19 L37 16 V5 M9 30 Q18 34 28 30"
+            />
+          </svg>
+          <span
+            >Freediving<small>90 s breath · Refill at the surface</small></span
+          ><kbd>1</kbd>
+        </button>
+        <button id="scuba" class="gear" aria-pressed="false">
+          <svg viewBox="0 0 40 40">
+            <path
+              d="M15 7 V3 H21 V7 M10 16 Q10 7 18 7 Q26 7 26 16 V35 H10 Z M10 19 H26 M10 29 H26 M21 5 Q35 4 35 17 L35 26 Q35 31 31 31"
+            />
+            <circle cx="31" cy="31" r="2" />
+          </svg>
+          <span>Scuba diving<small>12 min base air · Dive computer</small></span
+          ><kbd>2</kbd>
+        </button>
+        <p id="gearInfo"></p>
+        <button class="primary" id="launch">Enter water <span>↵</span></button>
+      </div>
+    </section>
     <div id="hud" hidden>
+      <div id="breath">
+        <header>
+          <span id="breathLabel">Breath</span><span id="breathTime">01:30</span>
+        </header>
+        <div class="airBar"></div>
+      </div>
+      <button id="boatNav" disabled>
+        <svg
+          id="boatArrow"
+          viewBox="0 0 20 20"
+          width="17"
+          height="17"
+          fill="currentColor"
+        >
+          <path d="M10 1 18 18 10 14 2 18Z" /></svg
+        ><span id="boatLabel"></span>
+      </button>
+      <div id="computer" hidden>
+        <header class="displayTitle">Pelagic <span>SCUBA</span></header>
+        <div class="mainGauge"><span id="scubaDepth"></span> m</div>
+        <div class="metrics">
+          <span>Dive time</span><b id="elapsed"></b><span>Max depth</span
+          ><b id="deepest"></b><span>Vertical</span><b id="rate"></b>
+        </div>
+        <header class="gasRow">
+          <span id="gasLabel"></span><b id="gas"></b>
+        </header>
+        <div class="airBar"></div>
+        <div id="stop">
+          <header>Safety stop</header>
+          <span id="stopStatus"></span><b id="stopTime"></b>
+        </div>
+      </div>
       <div id="readings">
         <span id="depth"></span><small>m</small><span id="timer"></span
         ><span id="health"></span>
@@ -101,8 +163,8 @@
           <h3>Controls</h3>
           <div id="controls"></div>
           <p>
-            Unlimited breath. Shark interactions are fictional and offer no
-            real-world safety guidance.
+            Surface by the boat to change gear. Air, stops and shark behavior
+            are fictional game rules. Never use them to plan a real dive.
           </p>
         </section>
       </div>

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { angle, clamp, damp, direction, V, type Vec } from "./math";
 import { collide, floor } from "./terrain";
+import { Dive, mooringPoint } from "./dive";
 import { diver } from "./diver";
 export const prefs = {
   quality: 2,
@@ -19,7 +20,9 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
   const { body, animate } = diver(scene);
   const p = body.position,
     velocity = new V();
+  const dive = new Dive();
   const state = {
+    dive,
     p,
     velocity,
     body,
@@ -37,6 +40,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     roll = 0,
     distance = prefs.distance;
   function reset() {
+    dive.launch();
     p.set(0, -1.72, 0);
     velocity.set(0, 0, 0);
     Object.assign(state, {
@@ -97,6 +101,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
         new V(-p.x, 0, -p.z).normalize(),
         dt * clamp((Math.hypot(p.x, p.z) - 235) * 0.27, 0, 5)
       );
+    dive.limitAscent(p, velocity);
     const hit = collide(p, 0.51).normalize();
     velocity.addScaledVector(hit, -Math.min(0, velocity.dot(hit)));
     const top = -0.145 + 0.044 * sin(t * 1.25 + p.x * 0.72 + p.z * 1.23);
@@ -149,7 +154,22 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     if (distance < 1.94) camera.position.y += 0.41 * (1.94 - distance);
     camera.lookAt(focus);
   }
-  return { state, update, reset };
+  function onDeck(t: number) {
+    p.copy(mooringPoint);
+    p.y = 1.43 + 0.068 * sin(t * 1.26);
+    p.z -= 2.18;
+    velocity.set(0, 0, 0);
+    state.effort = 0;
+    body.rotation.set(Math.PI / 2, -0.4, 0.02 * sin(t * 0.88), "YXZ");
+    animate(0, t, 0, 0, null, 0, true);
+    const fov = Math.tan((camera.fov * Math.PI) / 360);
+    camera.position
+      .copy(p)
+      .add(new V(1.25 / fov, 0.7 + 0.03 * sin(t), -1.28 / fov));
+    const framing = Math.min(1.14, camera.aspect * 0.6);
+    camera.lookAt(p.clone().add(new V(framing, 0.01, framing)));
+  }
+  return { state, update, reset, onDeck };
 }
 const { sin, cos } = Math;
 export type Swimmer = ReturnType<typeof swim>["state"];

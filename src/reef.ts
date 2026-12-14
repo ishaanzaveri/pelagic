@@ -1,3 +1,4 @@
+import { mooringPoint } from "./dive";
 import { branches } from "./branches";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -372,7 +373,7 @@ export function mooring(scene: T.Scene) {
   const white = material(0xe5e4da),
     black = material(0x102432),
     metal = material(0x899fa6);
-  boat.position.set(-5.7, 0, 4);
+  boat.position.copy(mooringPoint);
   const shape = new T.Shape();
   shape.moveTo(-1.28, 3.1);
   shape.lineTo(-1.32, -0.7);
@@ -533,7 +534,7 @@ export function mooring(scene: T.Scene) {
   const block = new T.Mesh(new T.BoxGeometry(0.61, 0.28, 0.46), metal);
   block.position.copy(anchor);
   scene.add(block);
-  obstacle({ p: new V(-5.7, 0, 4), r: new V(1.48, 0.73, 3.93) });
+  obstacle({ p: mooringPoint, r: new V(1.48, 0.73, 3.93) });
   return (t: number) => {
     boat.position.y = 0.068 * sin(t * 1.26);
     boat.rotation.z = 0.043 * sin(t * 0.88);

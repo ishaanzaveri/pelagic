@@ -1,14 +1,17 @@
 import { prefs, keys, type Swimmer } from "./swim";
 import { clamp } from "./math";
 import type { wildlife } from "./wildlife";
+import { instruments, clock } from "./instruments";
+import type { Gear } from "./dive";
 import { sound } from "./audio";
 const el = (id: string) => document.getElementById(id)!;
-const format = (n: number) => String(Math.floor(n)).padStart(2, "0");
+
 export function ui(
   canvas: HTMLCanvasElement,
   state: Swimmer,
   resize: () => void,
-  fauna: Awaited<ReturnType<typeof wildlife>>
+  fauna: Awaited<ReturnType<typeof wildlife>>,
+  reset: () => void
 ) {
   const dialog = document.querySelector("dialog")!;
   const mode = {
@@ -18,10 +21,50 @@ export function ui(
     audio: null as ReturnType<typeof sound> | null,
   };
   const { challenge } = fauna;
+  const { dive } = state;
+  function select(gear: Gear) {
+    dive.gear = gear;
+    for (const id of ["free", "scuba"])
+      el(id).setAttribute("aria-pressed", String(gear === id));
+    el("gearInfo").textContent = dive.scuba
+      ? "Deeper water uses more air. Reach 12 m and a 15 s safety stop will activate on ascent. Refill on deck."
+      : "A light kit for quick dives. Power kicks spend breath faster. Hold Space to rise and breathe.";
+  }
+  function board() {
+    if (!dive.aboard) {
+      if (!dive.canBoard(state.p)) return;
+      dive.board();
+    }
+    keys.clear();
+    orbitX = orbitY = 0;
+    fauna.disengage();
+    el("hurt").style.opacity = "0";
+    el("deck").hidden = false;
+    el("trip").textContent =
+      (dive.reason ? dive.reason + " · " : "") +
+      "Last dive " +
+      clock(dive.elapsed) +
+      "  ·  Max " +
+      dive.deepest.toFixed(1) +
+      " m";
+    select(dive.gear);
+    showHUD();
+  }
+  function launch() {
+    keys.clear();
+    el("deck").hidden = true;
+    reset();
+    showHUD();
+  }
+  el("free").onclick = () => select("free");
+  el("scuba").onclick = () => select("scuba");
+  el("boatNav").onclick = board;
+  el("launch").onclick = launch;
+
   let orbitX = 0,
     orbitY = 0;
   function showHUD() {
-    el("hud").hidden = !mode.playing || !mode.hud || mode.paused;
+    el("hud").hidden = !mode.playing || !mode.hud || mode.paused || dive.aboard;
   }
   function pause() {
     keys.clear();
@@ -61,6 +104,7 @@ export function ui(
       : "Fullscreen");
   const controls = [
     ["Swim", "W"],
+    ["Board at surface", "B near boat"],
     ["Steer", "A / D"],
     ["Brake", "S"],
     ["Look around", "Drag"],
@@ -151,6 +195,20 @@ export function ui(
       e.preventDefault();
       return;
     }
+    if (dive.aboard) {
+      if (e.repeat) return;
+      if (e.code === "Digit1") select("free");
+      if (e.code === "Digit2") select("scuba");
+      if (e.code === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        launch();
+      }
+      return;
+    }
+    if (e.code === "KeyB" && !e.repeat) {
+      board();
+      return;
+    }
     if (e.code === "Space" || e.ctrlKey) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
@@ -183,7 +241,7 @@ export function ui(
   };
   canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
   canvas.onpointermove = (e) => {
-    if (!e.buttons || mode.paused) return;
+    if (!e.buttons || mode.paused || dive.aboard) return;
     orbitX += e.movementX * 0.004 * prefs.sensitivity;
     orbitY -= e.movementY * 0.004 * prefs.sensitivity;
   };
@@ -199,9 +257,14 @@ export function ui(
     prefs.distance = clamp(prefs.distance + e.deltaY * 0.004, 2.2, 7);
     syncCamera();
   };
-  function update(t: number) {
+  function update() {
+    if (dive.aboard) return;
+    const t = dive.elapsed;
+    instruments(state);
+    el("timer").hidden = el("depth").hidden = dive.scuba;
+    el("readings").querySelector("small")!.hidden = dive.scuba;
     el("depth").textContent = Math.max(0, -state.p.y).toFixed(1);
-    el("timer").textContent = format(t / 60) + ":" + format(t % 60);
+    el("timer").textContent = clock(t);
     el("health").textContent =
       state.health < 100 ? "Health " + Math.ceil(state.health) + "%" : "";
     el("look").hidden = !state.free;
@@ -229,5 +292,5 @@ export function ui(
       ? challenge.message
       : "W to swim   ·   Drag to look   ·   Esc for controls";
   }
-  return { mode, update, orbit };
+  return { mode, update, orbit, board };
 }

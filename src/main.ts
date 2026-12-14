@@ -20,7 +20,7 @@ async function start() {
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(60, 1, 0.045, 450);
-  const { state, reset, update } = swim(scene, camera);
+  const { state, reset, update, onDeck } = swim(scene, camera);
   const animals = wildlife(scene, state);
   await loadTerrainMaps();
   const loading = Promise.all([animals, reef(scene)]);
@@ -42,9 +42,9 @@ async function start() {
   }
   resize();
   window.addEventListener("resize", resize);
-  const hud = ui(canvas, state, resize, fauna);
+  const hud = ui(canvas, state, resize, fauna, reset);
+  const { dive } = state;
   let time = 0,
-    respawn = 0,
     diveTime = 0,
     last = performance.now();
   function tick(dt: number) {
@@ -53,16 +53,20 @@ async function start() {
     state.body.visible = playing;
     if (playing) {
       diveTime += dt;
-      hud.orbit(dt);
-      update(dt, diveTime);
-      fauna.update(dt, diveTime);
-      if (state.health <= 0) {
-        fauna.disengage();
-        reset();
-        respawn = diveTime;
+      if (!dive.aboard) {
+        hud.orbit(dt);
+        update(dt, diveTime);
+        fauna.update(dt, diveTime);
+        dive.advance(-state.p.y, state.effort, dt);
+        if (state.health <= 0) {
+          fauna.disengage();
+          reset();
+        }
+        if (dive.aboard) hud.board();
       }
+      if (dive.aboard) onDeck(time);
       audio?.update(camera, state, fauna, diveTime);
-      hud.update(diveTime - respawn);
+      hud.update();
     } else {
       fauna.title(time);
       camera.position.set(

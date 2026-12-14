@@ -421,3 +421,265 @@ footer button {
 .aligned .track span {
   box-shadow: 0 0 14px #53ebd6ba;
 }
+
+#breath,
+#computer {
+  --gauge: #75ebd8;
+  --air: 100%;
+  position: absolute;
+}
+#breath.low,
+#computer.low {
+  --gauge: #ffc56d;
+}
+#breath {
+  left: 32px;
+  top: 70px;
+  width: 180px;
+  background: #001c2d80;
+  padding: 10px 13px;
+  border-radius: 12px;
+}
+#breath header,
+.displayTitle,
+#stop header,
+.deckTitle {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+#breath header {
+  color: var(--gauge);
+  letter-spacing: 0.1em;
+}
+.airBar {
+  height: 5px;
+  border-radius: 5px;
+  background: #fff3;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.airBar:after {
+  content: "";
+  display: block;
+  background: var(--gauge);
+  width: var(--air);
+  height: 100%;
+}
+#boatNav {
+  transition: none;
+  pointer-events: auto;
+  position: absolute;
+  left: 32px;
+  bottom: 6%;
+  background: #052335ad;
+  padding: 11px 15px;
+  font-size: 12px;
+  border-radius: 30px;
+}
+#boatNav:disabled {
+  cursor: default;
+  pointer-events: none;
+  color: #e7f3fa;
+}
+#boatNav.ready {
+  background: #a5ffeb;
+  color: #042433;
+  font-weight: 600;
+}
+#computer {
+  top: 50%;
+  right: 32px;
+  transform: translateY(-50%);
+  width: 196px;
+  background: #021c29f2;
+  border: 1px solid #88d0e24d;
+  box-shadow: 0 0 0 5px #031523b5, 0 7px 24px #02122142;
+  border-radius: 23px;
+  padding: 16px;
+  font-size: 12px;
+  color: #bdd7e1;
+}
+.displayTitle {
+  font-size: 10px;
+  color: white;
+}
+.displayTitle span {
+  font-size: 9px;
+  color: #7de7d5;
+}
+.mainGauge {
+  padding: 7px 0;
+  color: #77e9d7;
+  font-size: 16px;
+}
+#scubaDepth {
+  font-size: 39px;
+  color: white;
+  font-weight: 300;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 5px;
+  border-block: 1px solid #98d9e92b;
+  padding: 9px 0;
+}
+.metrics b {
+  text-align: right;
+  color: #fff;
+  font-weight: 500;
+}
+.gasRow {
+  margin: 11px 0 0;
+  color: var(--gauge);
+  font-size: 11px;
+}
+#computer .airBar {
+  height: 7px;
+  margin-bottom: 13px;
+}
+#stop {
+  background: #ffffff0c;
+  padding: 11px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+#stop header {
+  font-size: 9px;
+  margin-bottom: 5px;
+}
+#stop b {
+  float: right;
+}
+#stop.due {
+  background: #ffb9511c;
+  color: #ffd68a;
+}
+#stop.counting {
+  background: #79f7dd20;
+  color: #97ffe6;
+}
+#deck {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 5vw;
+  background: linear-gradient(90deg, #001c31a1, transparent 66%);
+  overflow: auto;
+}
+.deckPanel {
+  margin-block: auto;
+  width: min(376px, 94%);
+  padding: 28px;
+  background: #031e30eb;
+  border: 1px solid #d4f6ff3d;
+  backdrop-filter: blur(15px);
+  border-radius: 24px;
+  box-shadow: 0 18px 40px #00203940;
+}
+.deckTitle {
+  color: #84e6d6;
+  letter-spacing: 0.22em;
+  margin-bottom: 12px;
+}
+.deckPanel h2 {
+  font-size: 27px;
+  letter-spacing: 0.01em;
+}
+.deckPanel p {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #bcd3df;
+  margin: 11px 0 20px;
+}
+.gear {
+  border: 1px solid #ffffff30;
+  width: 100%;
+  display: flex;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 14px 12px;
+  gap: 10px;
+  border-radius: 13px;
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+.gear svg {
+  width: 32px;
+  height: 32px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gear[aria-pressed="true"] {
+  color: #85f4df;
+  background: #69f6e413;
+  border-color: #85f4df;
+}
+.gear small {
+  display: block;
+  color: #c2d8df;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.gear kbd {
+  margin-left: auto;
+  border: 1px solid #ffffff52;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+#gearInfo {
+  margin: 15px 0;
+  min-height: 55px;
+}
+#launch {
+  width: 100%;
+  height: 45px;
+}
+#launch span {
+  font-size: 18px;
+}
+@media (max-width: 1020px) {
+  #boatNav {
+    bottom: 16px;
+    left: 16px;
+  }
+  #hint,
+  #challenge {
+    bottom: 68px;
+  }
+  #computer {
+    right: 18px;
+    transform: translateY(-50%) scale(0.88);
+    transform-origin: right;
+  }
+}
+@media (max-width: 680px) {
+  #breath {
+    top: 54px;
+    left: 16px;
+  }
+  #computer {
+    transform: translateY(-50%) scale(0.74);
+  }
+}
+@media (max-height: 620px) {
+  #deck {
+    padding: 14px 4vw;
+  }
+  .deckPanel {
+    padding: 20px;
+  }
+  .gear {
+    padding: 10px;
+  }
+  #gearInfo {
+    min-height: 34px;
+  }
+}
