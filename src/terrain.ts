@@ -118,13 +118,22 @@ export function obstacle(b: Boulder) {
 export function nearby(p: Vec) {
   return cells.get(Math.floor(p.x / 8) + "," + Math.floor(p.z / 8)) ?? [];
 }
-export function collide(p: Vec, pad: number) {
+export function collide(p: Vec, pad: number, slide = false) {
   const before = p.clone();
   for (const b of nearby(p)) {
     const r = b.r.clone().addScalar(pad);
     const dir = new V().subVectors(p, b.p).divide(r);
     if (dir.lengthSq() < 1) p.copy(dir.normalize().multiply(r).add(b.p));
   }
-  p.y = Math.max(p.y, floor(p.x, p.z) + pad);
+  // On the steep wall a small horizontal step can mean many metres of
+  // vertical penetration. Project along the local normal instead of popping up.
+  const h = floor(p.x, p.z);
+  if (slide && p.y < h + pad * 20) {
+    const dx = (floor(p.x + 0.06, p.z) - floor(p.x - 0.06, p.z)) / 0.12;
+    const dz = (floor(p.x, p.z + 0.06) - floor(p.x, p.z - 0.06)) / 0.12;
+    const n = new V(-dx, 1, -dz);
+    const depth = pad + (h - p.y) / n.length();
+    if (depth > 0) p.addScaledVector(n.normalize(), depth);
+  } else p.y = Math.max(p.y, h + pad);
   return p.clone().sub(before);
 }

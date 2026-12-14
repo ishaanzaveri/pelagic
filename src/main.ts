@@ -3,7 +3,7 @@ import { wildlife } from "./wildlife";
 import { shoals } from "./shoals";
 import * as T from "three";
 import { ocean, water } from "./ocean";
-import { terrain, loadTerrainMaps } from "./terrain";
+import { terrain, loadTerrainMaps, floor, nearby } from "./terrain";
 import { prefs, swim } from "./swim";
 import { clamp } from "./math";
 import { ui } from "./interface";
@@ -93,6 +93,8 @@ async function start() {
     manual = true;
     Object.assign(window, {
       simulation: {
+        floor,
+        nearby,
         state,
         fauna,
         camera,

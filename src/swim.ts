@@ -18,13 +18,14 @@ export const prefs = {
 export const keys = new Set<string>();
 export const held = (...names: string[]) => names.some((x) => keys.has(x));
 export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
-  const { body, animate, equip, regulator } = diver(scene);
+  const { body, animate, equip, regulator, finSamples } = diver(scene);
   const plume = bubbles(scene);
   const p = body.position,
     velocity = new V();
   const dive = new Dive();
   const state = {
     dive,
+    finSamples,
     p,
     velocity,
     body,
@@ -105,15 +106,6 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
         new V(-p.x, 0, -p.z).normalize(),
         dt * clamp((Math.hypot(p.x, p.z) - 235) * 0.27, 0, 5)
       );
-    dive.limitAscent(p, velocity);
-    const hit = collide(p, 0.51).normalize();
-    velocity.addScaledVector(hit, -Math.min(0, velocity.dot(hit)));
-    dive.limitDepth(p, velocity);
-    const top = -0.145 + 0.044 * sin(t * 1.25 + p.x * 0.72 + p.z * 1.23);
-    if (p.y > top) {
-      p.y = top;
-      velocity.y = Math.min(0, velocity.y);
-    }
     const desired = active
       ? pitch
       : clamp(velocity.y * 0.49, -0.75, 0.75) + 0.086 * sin(t * 1.2);
@@ -125,6 +117,28 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       dt
     );
     body.rotation.set(tilt, -state.bearing, roll, "YXZ");
+    // Move the whole swimmer out of contact, then slide along the surface.
+    // Repeat for corners where moving one blade can press the other into rock.
+    const samples = finSamples();
+    const top = -0.145 + 0.044 * sin(t * 1.25 + p.x * 0.72 + p.z * 1.23);
+    for (let pass = 0; pass < 4; pass++) {
+      const start = p.clone();
+      for (const offset of samples) {
+        const hit = collide(p.clone().add(offset), 0.165, true);
+        p.add(hit);
+      }
+      collide(p, 0.51, true);
+      dive.limitAscent(p, velocity);
+      dive.limitDepth(p, velocity);
+      if (p.y > top) {
+        p.y = top;
+        velocity.y = Math.min(0, velocity.y);
+      }
+      const normal = p.clone().sub(start);
+      if (normal.lengthSq() < 1e-8) break;
+      normal.normalize();
+      velocity.addScaledVector(normal, -Math.min(0, velocity.dot(normal)));
+    }
     const follow = Math.max(0, Math.cos(state.yaw - state.bearing));
     const focus = p.clone().add(new V(0, 0.23 * Math.cos(state.pitch), 0));
     focus.addScaledVector(

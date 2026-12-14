@@ -285,6 +285,51 @@ try {
   await key("Enter");
   await step(2);
   assert.ok(await page.locator("#breath").isVisible());
+  // Back the blade tips into the cliff and a coral head with the torso clear.
+  const collisions = await page.evaluate(async () => {
+    const { state: s, step, fauna } = window.simulation;
+    const { floor, nearby } = window.simulation;
+    fauna.disengage();
+    s.yaw = s.bearing = s.pitch = 0;
+    const results = [];
+    for (const site of ["wall", "coral"]) {
+      const tip = s.finSamples()[4];
+      let target;
+      if (site === "wall") {
+        target = s.p.clone().set(0, floor(0, -63) - 1, -63);
+      } else {
+        const head = nearby({ x: -5, z: -15 })
+          .filter(
+            (b) =>
+              b.p.distanceTo(s.p.clone().set(-5, -3, -15)) < 4 && b.r.x < 1.15
+          )
+          .sort((a, b) => b.p.y + b.r.y - (a.p.y + a.r.y))[0];
+        target = head.p.clone();
+        target.y += head.r.y * 0.83;
+      }
+      s.p.copy(target).sub(tip);
+      s.velocity.set(0, 0, 0);
+      const clearance = () =>
+        Math.min(
+          ...s.finSamples().map((offset) => {
+            const p = offset.add(s.p);
+            return Math.min(
+              p.y - floor(p.x, p.z),
+              ...nearby(p).map(
+                (b) => p.clone().sub(b.p).divide(b.r).length() - 1
+              )
+            );
+          })
+        );
+      const before = clearance();
+      step(3);
+      results.push({ site, before, after: clearance() });
+    }
+    return results;
+  });
+  console.log("Blade clearance", collisions);
+  for (const { before, after } of collisions)
+    assert.ok(before < 0 && after >= 0);
   assert.equal(errors.length, 0);
 } finally {
   await browser.close();

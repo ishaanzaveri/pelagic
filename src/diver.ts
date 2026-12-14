@@ -204,7 +204,7 @@ function limb(root: T.Group, s: number) {
     [-s * 0.05, -0.016, 0.32],
     [-s * 0.058, -0.026, 0.351]
   );
-  return (
+  const update = (
     phase: number,
     power: number,
     time: number,
@@ -266,6 +266,7 @@ function limb(root: T.Group, s: number) {
       0
     );
   };
+  return { update, fin };
 }
 // The harness and cylinder share the torso frame. The regulator turns
 // with the diver's head and the final hose section follows its socket.
@@ -544,6 +545,23 @@ export function diver(scene: T.Scene) {
   return {
     body,
     regulator: kit.valve,
+    // Sweep the actual deformed blades, including the different scuba scale.
+    finSamples() {
+      const offsets: Vec[] = [];
+      for (const { fin } of legs) {
+        fin.updateWorldMatrix(true, false);
+        const attr = fin.geometry.attributes.position;
+        for (let row = 0; row <= 32; row += 8) {
+          offsets.push(
+            new V()
+              .fromBufferAttribute(attr, row * 13 + 6)
+              .applyMatrix4(fin.matrixWorld)
+              .sub(body.position)
+          );
+        }
+      }
+      return offsets;
+    },
     equip(scuba: boolean) {
       kit.pack.visible = kit.valve.visible = scuba;
       snorkel.visible = !scuba;
@@ -575,7 +593,7 @@ export function diver(scene: T.Scene) {
         ),
         hurt * 0.28
       );
-      for (const update of legs)
+      for (const { update } of legs)
         update(phase, power, time, target, reach, aboard, kit.pack.visible);
       return sin(phase * 2) * power;
     },

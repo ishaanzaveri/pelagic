@@ -263,6 +263,10 @@ export async function reef(scene: T.Scene) {
           theta,
           color
         );
+        obstacle({
+          p: new V(pos.x, base + 0.34 * sy, pos.z),
+          r: new V(spread * 0.83, 0.57 * sy, spread * 0.83),
+        });
         if (type === 2 || i === 2) continue;
       }
       batches[type].place(
@@ -272,14 +276,10 @@ export async function reef(scene: T.Scene) {
         color,
         (rand() - 0.5) * 0.5
       );
-      if (sy > 0.36)
+      if (sy > 0.23)
         obstacle({
           p: pos,
-          r: new V(
-            radius * 0.79,
-            sy * 0.72,
-            radius * (type === 2 ? 0.4 : 0.79)
-          ),
+          r: new V(radius * 0.94, sy * 0.91, radius * 0.94),
         });
     }
   }
