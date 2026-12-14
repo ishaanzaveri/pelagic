@@ -5,17 +5,105 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Pelagic — Tiger Beach</title>
     <link rel="icon" href="data:," />
-    <style>
-      body {
-        margin: 0;
-        background: #052e42;
-      }
-      canvas {
-        display: block;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <main id="intro">
+      <div id="wordmark">
+        <svg
+          viewBox="0 0 100 55"
+          width="87"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.65"
+          stroke-linecap="round"
+        >
+          <path
+            d="M30 32 A20 20 0 0 1 70 32 M50 4v4 M31 10l3 4 M69 10l-3 4 M20 23l5 2 M80 23l-5 2"
+          />
+          <path
+            d="M5 32 Q16 27 27 32 T50 32 T73 32 T95 32 M14 40 Q20 37 29 40 T50 40 T71 40 Q80 37 86 40 M28 48 Q39 53 50 48 T72 48"
+          />
+        </svg>
+        <h1>PELAGIC</h1>
+        <p>Tiger Beach <i></i> Bahamas</p>
+      </div>
+      <div id="actions">
+        <button id="start" class="primary" disabled>
+          <span>Loading ocean</span
+          ><svg
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+          >
+            <path d="m5 6 7 6 7-6m-14 6 7 6 7-6" />
+          </svg>
+        </button>
+        <button id="settings" disabled>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <path d="M3 5h4m4 0h10M3 12h11m4 0h3M3 19h6m4 0h8" />
+            <circle cx="9" cy="5" r="2" />
+            <circle cx="16" cy="12" r="2" />
+            <circle cx="11" cy="19" r="2" /></svg
+          >Settings
+        </button>
+      </div>
+    </main>
+    <div id="hud" hidden>
+      <div id="readings">
+        <span id="depth"></span><small>m</small><span id="timer"></span
+        ><span id="health"></span>
+      </div>
+      <button id="pause" aria-label="Pause">
+        <svg
+          width="15"
+          height="16"
+          viewBox="0 0 15 16"
+          stroke="currentColor"
+          stroke-width="3"
+        >
+          <path d="M4 1v14m7-14v14" />
+        </svg>
+      </button>
+      <aside id="look" hidden>Free look</aside>
+      <aside id="hint">
+        W to swim &nbsp; · &nbsp; Drag to look &nbsp; · &nbsp; Esc for controls
+      </aside>
+    </div>
+    <div id="hurt"></div>
+    <dialog>
+      <header>
+        <h2>Settings</h2>
+        <button id="close" aria-label="Close">×</button>
+      </header>
+      <div id="columns">
+        <div id="options"></div>
+        <section>
+          <h3>Controls</h3>
+          <div id="controls"></div>
+          <p>
+            Unlimited breath. Shark interactions are fictional and offer no
+            real-world safety guidance.
+          </p>
+        </section>
+      </div>
+      <footer>
+        <button id="fullscreen">Fullscreen</button
+        ><button class="primary" id="resume">Done</button>
+      </footer>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

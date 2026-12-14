@@ -1,11 +1,13 @@
-import { shoals } from "./shoals";
 import { reef, mooring } from "./reef";
 import { wildlife } from "./wildlife";
+import { shoals } from "./shoals";
 import * as T from "three";
-import { ocean } from "./ocean";
+import { ocean, water } from "./ocean";
 import { terrain } from "./terrain";
-import { prefs, keys, swim } from "./swim";
+import { prefs, swim } from "./swim";
 import { clamp } from "./math";
+import { ui } from "./interface";
+
 async function start() {
   const renderer = new T.WebGLRenderer({
     antialias: true,
@@ -14,76 +16,96 @@ async function start() {
   const canvas = renderer.domElement;
   document.body.prepend(canvas);
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
-  renderer.shadowMap.enabled = true;
+  renderer.toneMappingExposure = 1.03;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(60, 1, 0.045, 450);
+  const { state, reset, update } = swim(scene, camera);
+  const loading = Promise.all([wildlife(scene, state), reef(scene)]);
   const light = ocean(scene),
     tiles = terrain(scene),
-    player = swim(scene, camera);
-  const { state } = player;
-  const [fauna, coral] = await Promise.all([
-    wildlife(scene, state),
-    reef(scene),
-  ]);
-  const boat = mooring(scene);
-  const fish = shoals(scene);
+    boat = mooring(scene),
+    fish = shoals(scene);
+  const [fauna, coral] = await loading;
   function resize() {
     camera.aspect = innerWidth / innerHeight;
     camera.fov = prefs.fov;
     camera.updateProjectionMatrix();
+    renderer.shadowMap.enabled = prefs.quality > 0;
     renderer.setPixelRatio(prefs.resolution);
     renderer.setSize(innerWidth, innerHeight);
+    water.clarity.value = prefs.clarity;
   }
   resize();
   window.addEventListener("resize", resize);
-  window.onkeydown = (e) => {
-    keys.add(e.code);
-    if (e.code === "KeyE") fauna.redirect();
-    if (e.code === "KeyC" && !e.repeat) state.free = !state.free;
-  };
-  window.onkeyup = (e) => keys.delete(e.code);
-  window.onblur = () => keys.clear();
-  canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
-  canvas.onpointermove = (e) => {
-    if (!e.buttons) return;
-    state.yaw += e.movementX * 0.004 * prefs.sensitivity;
-    state.pitch = clamp(
-      state.pitch - e.movementY * 0.004 * prefs.sensitivity,
-      -1.46,
-      1.46
-    );
-  };
-  canvas.onwheel = (e) =>
-    (prefs.distance = clamp(prefs.distance + e.deltaY * 0.004, 2.2, 7));
-  let last = performance.now(),
-    time = 0;
-  renderer.setAnimationLoop((now) => {
-    const dt = clamp((now - last) / 1000, 0, 0.06);
-    last = now;
+  const hud = ui(canvas, state, resize, fauna.redirect);
+  let time = 0,
+    diveTime = 0,
+    last = performance.now();
+  function tick(dt: number) {
     time += dt;
-    player.update(dt, time);
-    fauna.update(dt, time);
-    if (state.health <= 0) player.reset();
-    if (location.hash === "#title") {
-      state.body.visible = false;
+    const { playing, audio } = hud.mode;
+    state.body.visible = playing;
+    if (playing) {
+      diveTime += dt;
+      update(dt, diveTime);
+      fauna.update(dt, diveTime);
+      if (state.health <= 0) {
+        reset();
+        diveTime = 0;
+      }
+      audio?.update(camera, state, fauna, diveTime);
+      hud.update(diveTime, dt, fauna.near);
+    } else {
       fauna.title(time);
-      camera.position.set(0, -3, -19);
+      camera.position.set(
+        0.37 * Math.sin(time * 0.15),
+        -3 + 0.076 * Math.sin(time * 0.58),
+        -19 + Math.max(0, 1.48 - camera.aspect) * 3
+      );
       camera.lookAt(0, -2.83, -25);
     }
+  }
+  function render(dt: number) {
     light(camera, time);
     tiles(camera.position);
     coral(camera);
     boat(time);
-    fish(
-      camera.position,
-      state.p,
-      location.hash === "#title" ? [] : fauna.all,
-      dt,
-      time
-    );
+    fish(camera.position, state.p, hud.mode.playing ? fauna.all : [], dt, time);
     renderer.render(scene, camera);
+  }
+  // A deterministic clock and scene access for local browser regression tests.
+  let manual = false;
+  if (import.meta.env.DEV && location.search.includes("inspect")) {
+    manual = true;
+    Object.assign(window, {
+      simulation: {
+        state,
+        fauna,
+        camera,
+        renderer,
+        step(n = 1) {
+          for (let i = 0; i < n; i++) tick(1 / 60);
+          render(1 / 60);
+        },
+        draw() {
+          render(0);
+        },
+      },
+    });
+  }
+  tick(0);
+  render(0);
+  renderer.setAnimationLoop((now) => {
+    const dt = clamp((now - last) / 1000, 0, 0.067);
+    last = now;
+    if (document.hidden || manual) return;
+    if (!hud.mode.paused) tick(dt);
+    if (!hud.mode.paused || renderer.info.render.frame < 2) render(dt);
   });
 }
-start().catch(console.error);
+start().catch((e) => {
+  console.error(e);
+  document.querySelector("#start span")!.textContent =
+    "Ocean unavailable · Reload";
+});

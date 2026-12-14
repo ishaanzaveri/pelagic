@@ -1,0 +1,198 @@
+import { prefs, keys, type Swimmer } from "./swim";
+import { clamp } from "./math";
+import { sound } from "./audio";
+const el = (id: string) => document.getElementById(id)!;
+const format = (n: number) => String(Math.floor(n)).padStart(2, "0");
+export function ui(
+  canvas: HTMLCanvasElement,
+  state: Swimmer,
+  resize: () => void,
+  redirect: () => boolean
+) {
+  const dialog = document.querySelector("dialog")!;
+  const mode = {
+    playing: false,
+    paused: false,
+    hud: true,
+    audio: null as ReturnType<typeof sound> | null,
+  };
+  let redirected = 0;
+  function showHUD() {
+    el("hud").hidden = !mode.playing || !mode.hud || mode.paused;
+  }
+  function pause() {
+    keys.clear();
+    mode.paused = true;
+    showHUD();
+    mode.audio?.pause();
+    dialog.querySelector("h2")!.textContent = mode.playing
+      ? "Dive paused"
+      : "Settings";
+    el("resume").textContent = mode.playing ? "Resume" : "Done";
+    dialog.showModal();
+  }
+  function resume() {
+    dialog.close();
+    mode.paused = false;
+    mode.audio?.resume();
+    showHUD();
+  }
+  dialog.oncancel = (e) => {
+    e.preventDefault();
+    resume();
+  };
+  el("close").onclick = el("resume").onclick = resume;
+  el("settings").onclick = el("pause").onclick = pause;
+  el("fullscreen").onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      el("fullscreen").textContent = "Fullscreen unavailable";
+    }
+  };
+  document.onfullscreenchange = () =>
+    (el("fullscreen").textContent = document.fullscreenElement
+      ? "Exit fullscreen"
+      : "Fullscreen");
+  const controls = [
+    ["Swim", "W"],
+    ["Steer", "A / D"],
+    ["Brake", "S"],
+    ["Look around", "Drag"],
+    ["Ascend · Descend", "Space · Ctrl or Q"],
+    ["Power kick", "Shift"],
+    ["Redirect shark", "E"],
+    ["Camera distance", "Scroll"],
+    ["Free look · HUD", "C · H"],
+    ["Pause", "Esc"],
+  ];
+  el("controls").innerHTML = controls
+    .map(([label, key]) => "<div>" + label + "<kbd>" + key + "</kbd></div>")
+    .join("");
+  function option(
+    key: Exclude<keyof typeof prefs, "peaceful">,
+    label: string,
+    min: number,
+    max: number,
+    step: number,
+    unit = "%",
+    scale = 100
+  ) {
+    const row = document.createElement("label");
+    const spec =
+      key === "quality"
+        ? '<select><option value="0">Low</option><option value="1">Balanced</option><option value="2">High</option></select>'
+        : '<input type="range" min="' +
+          min +
+          '" max="' +
+          max +
+          '" step="' +
+          step +
+          '"><output></output>';
+    row.innerHTML = "<span>" + label + "</span>" + spec;
+    const input = row.querySelector("input,select") as HTMLInputElement;
+    const sync = () => {
+      input.value = String(prefs[key]);
+      const output = row.querySelector("output");
+      if (output)
+        output.value =
+          String(Math.round(prefs[key] * scale * 100) / 100) + unit;
+    };
+    input.oninput = () => {
+      prefs[key] = Number(input.value);
+      sync();
+      resize();
+    };
+    el("options").append(row);
+    sync();
+    return sync;
+  }
+  option("quality", "Graphics", 0, 2, 1);
+  option("resolution", "Resolution", 0.5, 1.5, 0.1);
+  option("sensitivity", "Sensitivity", 0.2, 2.5, 0.1);
+  const syncCamera = option(
+    "distance",
+    "Camera distance",
+    2.2,
+    7,
+    0.01,
+    " m",
+    1
+  );
+  option("fov", "Field of view", 45, 85, 1, "°", 1);
+  option("volume", "Volume", 0, 1, 0.05);
+  option("curiosity", "Shark curiosity", 0, 2, 0.1);
+  option("clarity", "Visibility", 0.55, 1.55, 0.05);
+  const peaceful = document.createElement("label");
+  peaceful.innerHTML = '<span>Peaceful mode</span><input type="checkbox">';
+  peaceful.onchange = () =>
+    (prefs.peaceful = peaceful.querySelector("input")!.checked);
+  el("options").append(peaceful);
+  el("start").querySelector("span")!.textContent = "Start Diving";
+  for (const id of ["start", "settings"]) el(id).removeAttribute("disabled");
+  el("start").onclick = () => {
+    mode.playing = true;
+    el("intro").hidden = true;
+    showHUD();
+    if (window.AudioContext) {
+      mode.audio = sound();
+      mode.audio.resume();
+    }
+  };
+  window.onkeydown = (e) => {
+    if (!mode.playing || mode.paused || e.metaKey || e.altKey) return;
+    if (e.code === "Escape") {
+      pause();
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "Space" || e.ctrlKey) e.preventDefault();
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === "KeyH") {
+      mode.hud = !mode.hud;
+      showHUD();
+    }
+    if (e.code === "KeyE" && redirect()) redirected = 1.25;
+    if (e.code === "KeyC") state.free = !state.free;
+  };
+  window.onkeyup = (e) => keys.delete(e.code);
+  window.onblur = () => keys.clear();
+  document.onvisibilitychange = () => {
+    if (document.hidden && mode.playing && !mode.paused) pause();
+  };
+  canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove = (e) => {
+    if (!e.buttons || mode.paused) return;
+    state.yaw += e.movementX * 0.004 * prefs.sensitivity;
+    state.pitch = clamp(
+      state.pitch - e.movementY * 0.004 * prefs.sensitivity,
+      -1.46,
+      1.46
+    );
+  };
+  canvas.onwheel = (e) => {
+    if (mode.paused) return;
+    prefs.distance = clamp(prefs.distance + e.deltaY * 0.004, 2.2, 7);
+    syncCamera();
+  };
+  function update(t: number, dt: number, near: boolean) {
+    redirected -= dt;
+    el("depth").textContent = Math.max(0, -state.p.y).toFixed(1);
+    el("timer").textContent = format(t / 60) + ":" + format(t % 60);
+    el("health").textContent =
+      state.health < 100 ? "Health " + Math.ceil(state.health) + "%" : "";
+    el("look").hidden = !state.free;
+    el("hurt").style.opacity = String(state.hurt * 0.68);
+    const hint = el("hint");
+    hint.hidden = !near && t > 6 && redirected <= 0;
+    hint.textContent =
+      redirected > 0
+        ? "Redirected"
+        : near
+        ? "E  ·  Redirect shark"
+        : "W to swim   ·   Drag to look   ·   Esc for controls";
+  }
+  return { mode, update };
+}
