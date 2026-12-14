@@ -21,7 +21,7 @@ For the production version run `npm run build` followed by `npm run preview`. Op
 
 You start freediving beside the boat. To try scuba right away, hold **Space** until the boat prompt lights up, press **B**, then **2** and **Enter**. You can also click the boat prompt and the gear buttons. When exploring farther away, follow the arrow back and surface within 8 m of the boat to board. On deck you can review your last dive, change gear and refill before reentering the water.
 
-For the first tiger shark encounter, stay still for about five seconds after starting. When the prompt appears, **hold E**, watch the white marker, and **release E inside the teal zone**. The zone moves between attempts. A miss or timeout triggers a lunge. You can swim clear, but a bite knocks you back, leaves a drifting cloud of blood and costs 20 health. Peaceful mode disables both bite damage and the blood effect.
+Stay still for the opening tiger shark pass. When you see **Get ready to redirect**, watch for the teal **E** prompt. **Tap E once** during the 2.5-second countdown. The shark keeps swimming, so moving toward it can bring contact sooner. The diver turns to meet the snout, places a palm on it and pushes it aside. The camera briefly moves to the side unless free look is active. Missing the window triggers a lunge. You can swim clear, but a bite knocks you back, leaves a drifting cloud of blood and costs 20 health. Peaceful mode disables both bite damage and the blood effect.
 
 For a side view, toggle **C** and drag horizontally. Press **C** again to return behind the swimmer.
 
@@ -47,7 +47,7 @@ These are fictional game rules with compressed timings. Do not use the shark int
 | Space | Ascend |
 | Q or Ctrl | Descend. Q avoids system shortcuts on a Mac |
 | Shift | Stronger kicks while moving |
-| E | Hold and release in the teal zone to redirect |
+| E | Tap when the teal prompt appears to redirect |
 | B | Board near the boat at the surface |
 | 1 / 2 | Select freediving / scuba on deck |
 | Enter | Enter the water with the selected gear |
@@ -74,7 +74,7 @@ See [asset credits and licenses](ATTRIBUTIONS.md) and [gameplay captures](screen
 
 ## Verification
 
-With the dev server on port 5173, run `npm run qa` from another terminal. This uses installed Chrome via Playwright. For WebKit, run `npx playwright install webkit` once and then `WEBKIT=1 npm run qa` on macOS. The development-only `?inspect` mode advances a fixed simulation clock. Checks cover movement, camera orbit, the opening approach and redirect, HUD, pause, damage, healing, peaceful mode, respawn, swimming to the drop-off, low breath, blackout, rescue, boarding, gear selection, surface recovery, stop timing, depth limits, fin clearance, animal encounters and distant turtle motion. Some scene checks position the player or animals directly and shorten encounter cooldowns to reproduce specific scenarios.
+With the dev server on port 5173, run `npm run qa` from another terminal. This uses installed Chrome via Playwright. For WebKit, run `npx playwright install webkit` once and then `WEBKIT=1 npm run qa` on macOS. The development-only `?inspect` mode advances a fixed simulation clock. Checks cover movement, camera orbit, the warning, single-press redirect and hand contact on three shark species, HUD, pause, damage, healing, peaceful mode, respawn, swimming to the drop-off, low breath, blackout, rescue, boarding, gear selection, surface recovery, stop timing, depth limits, fin clearance, animal encounters, arch crossings and distant turtle motion. Some scene checks position the player or animals directly and shorten encounter cooldowns to reproduce specific scenarios.
 
 With the built preview on port 4173, run `npm run qa:production` to test real-time input, damage from ignoring the opening shark, local asset responses and 1080p frame timing. `RECORD=1 npm run qa:production` also captures a silent canvas video and playback frames. Test output goes to the ignored `qa-output/` directory.
 
@@ -84,17 +84,18 @@ This is a real-time approximation. The source animals are static meshes with pro
 
 ### Local results
 
-Production build and browser checks passed on an Apple M1 Pro. The latest headless Chrome run with Metal measured a blank-page animation frame rate of 30.0 FPS. At 1920 × 1080 the game measured 29.8 FPS in the shallows, 30.0 while swimming on High and 29.5 on Low. Each gameplay sample covered 3.6 seconds of animation frames. Sustained performance will vary. Vite reports a large bundle warning for the Three.js build. The same gameplay scenarios passed in Playwright WebKit. The Safari application itself and audio playback through speakers were not verified.
+Production build and browser checks passed on an Apple M1 Pro. The latest headless Chrome run with Metal measured a blank-page animation frame rate of 60.0 FPS. At 1920 × 1080 the game measured 60.0 FPS in the shallows, 60.0 while swimming on High and 59.9 on Low. Each gameplay sample covered 3.6 seconds of animation frames. Sustained performance will vary. Vite reports a large bundle warning for the Three.js build. The same gameplay scenarios passed in Playwright WebKit. The Safari application itself and audio playback through speakers were not verified.
 
 | Capture | What to look for |
 | --- | --- |
 | [Shallows](screenshots/shallows.jpg) · [Boat](screenshots/boat.jpg) · [Waterline](screenshots/surface.jpg) | Rippled sand, anchor line and refraction |
-| [Timing](screenshots/timing.jpg) · [Bite](screenshots/bite.jpg) | Release window and a missed redirect |
+| [Timing](screenshots/timing.jpg) · [Bite](screenshots/bite.jpg) | Tap window and a missed redirect |
 | [Low breath](screenshots/lowBreath.jpg) · [Blackout](screenshots/blackout.jpg) · [On deck](screenshots/deck.jpg) | Breath warnings, blackout and choosing a kit |
 | [Scuba](screenshots/rig.jpg) · [Descent](screenshots/descent.jpg) · [40 m limit](screenshots/limit.jpg) · [Stop](screenshots/stop.jpg) | Tank and harness, dive computer and safety stop |
-| [Approach](screenshots/approach.jpg) · [Redirect](screenshots/side.jpg) · [HUD off](screenshots/hidden.jpg) | The first pass and the diver's reach |
+| [Warning](screenshots/approach.jpg) · [Contact](screenshots/redirect.jpg) · [Push](screenshots/push.jpg) · [Watch the pass](screenshots/redirect.webm) | The opening pass and redirect, silent WebM |
+| [Side view](screenshots/side.jpg) · [HUD off](screenshots/hidden.jpg) | The shark turns away |
 | [Coral](screenshots/coral.jpg) · [Channel](screenshots/channel.jpg) · [Looking up](screenshots/window.jpg) | Reef geometry, fin stroke and surface light |
-| [Hammerhead approach](screenshots/hammerhead-shark.jpg) · [Blacktip approach](screenshots/blacktip-reef-shark.jpg) | Close encounters beyond the opening tiger shark |
+| [Hammerhead approach](screenshots/hammerhead-shark.jpg) · [Blacktip approach](screenshots/blacktip-reef-shark.jpg) | Redirecting a [hammerhead](screenshots/touch-hammerhead-shark.jpg) and a [blacktip](screenshots/touch-blacktip-reef-shark.jpg) |
 | [Dolphin](screenshots/pod.jpg) · [Whale shark](screenshots/visitor.jpg) | Friendly encounters in open water |
 | [Hammerhead](screenshots/hammerhead.jpg) · [Humpback](screenshots/whale.jpg) | Relative scale of the diver and larger animals |
 | [Edge](screenshots/edge.jpg) · [Cliff](screenshots/wall.jpg) · [Deep water](screenshots/deep.jpg) | The shelf breaking away and the loss of light at depth |
