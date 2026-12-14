@@ -12,7 +12,7 @@ import {
   type Vec,
   tau,
 } from "./math";
-import { collide, floor, nearby } from "./terrain";
+import { arches, collide, floor, nearby } from "./terrain";
 import { prefs, type Swimmer } from "./swim";
 const rng = random(921),
   { sin, cos } = Math;
@@ -44,6 +44,7 @@ class Animal {
   nose = new V();
   visit = 0;
   steering = new V();
+  exit: Vec | null = null;
   constructor(
     public rig: ReturnType<typeof animal>,
     public kind: Species,
@@ -373,6 +374,34 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       }
     }
   }
+  // A long shark cannot turn broadside between the pillars. Commit to one
+  // exit until the tail clears, even when the diver swims back through it.
+  function guidePassage(a: Animal, heading: Vec) {
+    if (!a.shark || a.length < 3) return;
+    const { p } = a;
+    if (
+      a.exit &&
+      (Math.abs(p.z - a.exit.z) < 1 || Math.abs(p.x - a.exit.x) > 3)
+    )
+      a.exit = null;
+    if (a.exit || a === candidate || a.mode === "bite") return;
+    for (const center of arches) {
+      if (
+        Math.abs(p.x - center.x) > 1.5 ||
+        Math.abs(p.z - center.z) > 3.2 ||
+        p.y > center.y + 3.1
+      )
+        continue;
+      const sign = Math.sign(heading.z) || 1;
+      a.exit = center.clone();
+      a.exit.z += sign * (3.5 + a.length * 0.5);
+      a.exit.y = floor(center.x, a.exit.z) + 1.55;
+      a.change("cruise");
+      a.cooldown = 8;
+      a.goal.copy(a.exit).add(new V(0, 0, sign * 5));
+      break;
+    }
+  }
   function update(dt: number, t: number) {
     group.visible = true;
     hero.group.visible = false;
@@ -390,7 +419,8 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       a.age += step;
       const heading = direction(a.yaw, a.pitch);
       a.nose.copy(p).addScaledVector(heading, length * 0.49);
-      behavior(a, step, t, d);
+      guidePassage(a, heading);
+      if (!a.exit) behavior(a, step, t, d);
       const close = a.mode === "close";
       const away = a.mode === "redirect" || a.mode === "retreat";
       const steer = goal.clone().sub(p).normalize();
@@ -437,6 +467,15 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         a.nose.distanceTo(player.p) < 2.1
       )
         steer.addScaledVector(a.nose.clone().sub(player.p).normalize(), 1.2);
+      if (a.exit) {
+        // Follow the slope at the mouth instead of forcing the snout into sand.
+        const ahead = p.z + Math.sign(a.exit.z - p.z) * 1.6;
+        steer.set(
+          clamp(a.exit.x - p.x, -0.36, 0.36),
+          clamp((floor(a.exit.x, ahead) + 1.6 - p.y) / 1.6, -0.4, 0.46),
+          Math.sign(a.exit.z - p.z)
+        );
+      }
       // Filter discontinuous avoidance cues, keeping a lunge responsive.
       if (!a.shark) {
         a.steering.lerp(steer, 1 - Math.exp(-step * 4.6));
@@ -479,13 +518,17 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
         step
       );
       p.addScaledVector(direction(a.yaw, a.pitch), step * a.speed);
-      collide(p, clearance, true);
+
+      // In the passage, lift along Y rather than letting the slope normal
+      // push the shark sideways into a pillar.
+      const slide = !a.exit;
+      collide(p, clearance, slide);
 
       // Keep the entire longitudinal axis clear of reef and swimmer.
       const forward = direction(a.yaw, a.pitch);
       for (const k of [-0.37, 0.38]) {
         const point = p.clone().addScaledVector(forward, length * k);
-        p.add(collide(point, clearance * 0.64, true));
+        p.add(collide(point, clearance * 0.64, slide));
       }
       // Resolve the closest point on a capsule to protect the mid-body too.
       const along = clamp(

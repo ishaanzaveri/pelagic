@@ -22,6 +22,12 @@ export function floor(x: number, z: number) {
     reef * (1.45 * sin(x * 0.24) * cos(z * 0.3) + 0.18 * sin(2.1 * x + z))
   );
 }
+// The arch openings run parallel to Z. Share their locations with navigation.
+export const arches = [
+  [-11, -29],
+  [13, -43],
+  [-28, -51],
+].map(([x, z]) => new V(x, floor(x, z), z));
 const loader = new T.TextureLoader();
 const maps = new Map<string, T.Texture>();
 export async function loadTerrainMaps() {

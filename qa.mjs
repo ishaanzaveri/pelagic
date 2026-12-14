@@ -407,6 +407,8 @@ try {
       a.turn = a.pitch = 0;
       let frames = 0;
       while (!f.near && frames++ < 90) step(10);
+      // An optional circle can leave an active approach at the time limit.
+      while (!f.near && a.mode === "approach" && frames++ < 170) step(10);
       return [a.kind, a.mode];
     }, id);
     console.log("Close pass", pass);
@@ -427,6 +429,48 @@ try {
   });
   console.log("Distant turtle displacement per frame", motion);
   assert.ok(motion[0] > 0 && motion[1] < 0.02);
+  // Keep a diver beside the tiger in the narrowest part of each arch.
+  // Check both exits and ensure it swims out without a collision teleport.
+  const crossings = await page.evaluate(() => {
+    const { state: s, fauna: f, arches } = window.simulation;
+    f.disengage();
+    const shark = f.all[0];
+    const results = [];
+    for (const { x, y, z } of arches)
+      for (const sign of [-1, 1]) {
+        s.p.set(x - 0.66, y + 1.5, z);
+        s.velocity.set(0, 0, 0);
+        shark.p.set(x + 0.19, y + 1.6, z + 0.12);
+        shark.yaw = sign > 0 ? Math.PI : 0;
+        shark.pitch = shark.turn = 0;
+        shark.speed = shark.pace;
+        shark.change("cruise");
+        shark.cooldown = 30;
+        shark.goal.set(x, y + 1.6, z + sign * 10);
+        let largestStep = 0;
+        for (let i = 0; i < 360; i++) {
+          const before = shark.p.clone();
+          f.update(1 / 60, i / 60);
+          largestStep = Math.max(largestStep, before.distanceTo(shark.p));
+        }
+        results.push({
+          x,
+          z,
+          sign,
+          progress: (shark.p.z - z) * sign,
+          largestStep,
+          cleared: shark.exit === null,
+        });
+      }
+    return results;
+  });
+  console.log("Tiger shark crossings", crossings);
+  for (const crossing of crossings) {
+    assert.ok(
+      crossing.progress > 5 && crossing.largestStep < 0.1 && crossing.cleared,
+      JSON.stringify(crossing)
+    );
+  }
   assert.equal(errors.length, 0);
 } finally {
   await browser.close();

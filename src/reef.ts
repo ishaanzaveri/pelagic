@@ -6,7 +6,7 @@ import * as T from "three";
 import { MeshoptSimplifier as simplify } from "meshoptimizer";
 import { model } from "./models";
 import { immerse, material } from "./ocean";
-import { floor, obstacle, shelf, texture } from "./terrain";
+import { arches, floor, obstacle, shelf, texture } from "./terrain";
 import { random, tau, V, type Vec } from "./math";
 import { prefs } from "./swim";
 const rand = random(324),
@@ -226,8 +226,21 @@ export async function reef(scene: T.Scene) {
     w: number,
     h: number,
     b: number,
-    n: number
+    n: number,
+    arch = false
   ) {
+    // Keep seeded outcrops and their colonies on the sides of the swim-through.
+    // Move them before placement so visuals and collisions stay in sync.
+    if (!arch && w > 0.4)
+      for (const center of arches) {
+        const offset = x - center.x;
+        const margin = 1.35 + w * 1.4;
+        if (Math.abs(z - center.z) > 3 + b || Math.abs(offset) >= margin)
+          continue;
+        const newX = center.x + (offset < 0 ? -margin : margin);
+        y += floor(newX, z) - floor(x, z);
+        x = newX;
+      }
     const p = new V(x, y, z),
       r = new V(w, h, b);
     stones.place(
@@ -343,15 +356,10 @@ export async function reef(scene: T.Scene) {
       rock(x, floor(x, z), z, r, r * 0.66, r, 0);
     }
   }
-  for (const [x, z] of [
-    [-11, -29],
-    [13, -43],
-    [-28, -51],
-  ]) {
-    const y = floor(x, z);
+  for (const { x, y, z } of arches) {
     for (const sign of [-1, 1])
-      rock(x + sign * 2.8, y - 1, z, 1.56, 5.5, 2.25, 4);
-    rock(x, y + 3.95, z, 3.4, 0.88, 1.63, 8);
+      rock(x + sign * 2.8, y - 1, z, 1.56, 5.5, 2.25, 4, true);
+    rock(x, y + 3.95, z, 3.4, 0.88, 1.63, 8, true);
   }
   const frustum = new T.Frustum();
   return (camera: T.Camera) => {
