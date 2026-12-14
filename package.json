@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build --base=./",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "qa": "node qa.mjs",
+    "qa:production": "node production.mjs"
   },
   "dependencies": {
     "meshoptimizer": "^0.22.0",

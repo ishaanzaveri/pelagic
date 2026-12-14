@@ -1,9 +1,11 @@
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || "chrome",
-  args: ["--enable-unsafe-swiftshader"],
-});
+const browser = process.env.WEBKIT
+  ? await webkit.launch()
+  : await chromium.launch({
+      channel: process.env.BROWSER_CHANNEL || "chrome",
+      args: ["--enable-unsafe-swiftshader"],
+    });
 const errors = [];
 try {
   const width = Number(process.env.WIDTH || 960);
@@ -35,7 +37,10 @@ try {
     });
   const shot = async (name) => {
     console.log(name, await state());
-    await page.screenshot({ path: "qa-output/" + name + ".jpg", quality: 95 });
+    await page.screenshot({
+      path: "qa-output/" + (process.env.WEBKIT ? "wk-" : "") + name + ".jpg",
+      quality: 95,
+    });
   };
   await step(105);
   await shot("title");
@@ -52,7 +57,9 @@ try {
   )
     await step(15);
   await shot("approach");
+  assert.equal((await state())[1], "close");
   await key("e");
+  assert.equal((await state())[1], "redirect");
   await step(25);
   await shot("redirect");
   await key("c");
@@ -65,11 +72,13 @@ try {
   await key("h");
   await step(50);
   await shot("hidden");
+  assert.ok(await page.locator("#hud").isHidden());
   await key("Escape");
   assert.ok(await page.locator("dialog").isVisible());
   await key("Escape");
   await key("h");
   await key("c");
+  await step(37);
   const view = async (name, p, yaw, pitch) => {
     await page.evaluate(
       ({ p, yaw, pitch }) => {
@@ -85,9 +94,10 @@ try {
     await step(7);
     await shot(name);
   };
-  await view("reef", [0, -4.28, -20], -0.47, -0.21);
+  await view("reef", [0, -4.28, -20], 0.65, -0.21);
+  await view("coral", [-1.1, -3.8, -23.5], -1.26, -0.26);
   await view("window", [0, -4, -21], 0, 1.08);
-  await view("boat", [0, -1.31, -3], -2.65, 0.065);
+  await view("boat", [-1, -2.1, 8], -1.24, 0.13);
   await view("surface", [0, -0.18, -3], -2.65, -0.12);
   await view("edge", [0, -9.1, -56], 0.35, -0.67);
   await view("wall", [1, -16, -69], -1.95, -0.43);
@@ -101,7 +111,7 @@ try {
     a.change("cruise");
     a.goal.set(-14, -5.3, -34);
   });
-  await view("hammerhead", [0, -5.2, -33], 0, 0.06);
+  await view("hammerhead", [1.55, -6.6, -34], -0.27, 0.12);
   await page.keyboard.down("Shift");
   await page.keyboard.down("w");
   await step(190);
@@ -109,6 +119,76 @@ try {
   await page.keyboard.up("Shift");
   await shot("kick");
   assert.ok((await state())[0][2] < -38);
+  const hold = async (k, n) => {
+    await page.keyboard.down(k);
+    await step(n);
+    await page.keyboard.up(k);
+  };
+  await hold("s", 60);
+  assert.ok(
+    await page.evaluate(() => window.simulation.state.velocity.length() < 0.2)
+  );
+  await hold("d", 45);
+  assert.ok(await page.evaluate(() => window.simulation.state.bearing > 0.4));
+  await hold("a", 45);
+  await hold("q", 60);
+  const depth = (await state())[0][1];
+  await hold("Space", 105);
+  assert.ok((await state())[0][1] > depth);
+  await page.mouse.wheel(0, 170);
+  await page.waitForTimeout(100);
+  await key("Escape");
+  assert.ok(
+    Number(await page.locator('input[type="range"]').nth(2).inputValue()) > 3.68
+  );
+  await page.locator('input[type="checkbox"]').check();
+  await key("Escape");
+  const encounter = () =>
+    page.evaluate(() => {
+      const { state: s, fauna } = window.simulation;
+      const a = fauna.all[0];
+      s.p.set(0, -2, 0);
+      s.velocity.set(0, 0, 0);
+      a.p.set(0, -2, -2.8);
+      a.yaw = Math.PI;
+      a.pitch = 0;
+      a.change("close");
+      a.bold = true;
+    });
+  const health = () => page.evaluate(() => window.simulation.state.health);
+  await encounter();
+  await step(1);
+  assert.equal(await health(), 100);
+  await key("Escape");
+  await page.locator('input[type="checkbox"]').uncheck();
+  await key("Escape");
+  await encounter();
+  await step(1);
+  assert.equal(await health(), 80);
+  await step(680);
+  assert.ok((await health()) > 80);
+  await page.evaluate(() => {
+    window.simulation.state.health = 20;
+  });
+  await encounter();
+  await step(1);
+  assert.equal(await health(), 100);
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("w");
+  await step(840);
+  await shot("channel");
+  await step(600);
+  await shot("crossing");
+  await page.keyboard.up("w");
+  await page.keyboard.up("Shift");
+  assert.ok((await state())[0][2] < -58);
+  await step(160);
+  const whale = await page.evaluate(() =>
+    window.simulation.fauna.whale.p.toArray()
+  );
+  await key("h");
+  await view("whale", [whale[0], whale[1] - 1.5, whale[2] + 11], 0, 0.075);
+  await view("blue", [0, -24, -98], Math.PI, 0.35);
   assert.equal(errors.length, 0);
 } finally {
   await browser.close();
