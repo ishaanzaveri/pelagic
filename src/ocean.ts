@@ -1,0 +1,132 @@
+import * as T from "three";
+import { V, random } from "./math";
+import optics from "./optics.glsl?raw";
+import surfaceShader from "./surface.glsl?raw";
+import { waveAtlas } from "./atlas";
+export const water = {
+  clockTime: { value: 0 },
+  clarity: { value: 1 },
+  oceanMap: { value: waveAtlas() },
+};
+export type Patch = (shader: T.WebGLProgramParametersWithUniforms) => void;
+export function immerse(mat: T.MeshStandardMaterial, key = "", patch?: Patch) {
+  mat.customProgramCacheKey = () => key;
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, water);
+    s.vertexShader =
+      "varying vec3 pelagicPos;\n" +
+      s.vertexShader.replace(
+        "#include <project_vertex>",
+        `
+  #include <project_vertex>
+  vec4 wp=vec4(transformed,1.);
+  #ifdef USE_INSTANCING
+    wp=instanceMatrix*wp;
+  #endif
+  pelagicPos=(modelMatrix*wp).xyz;`
+      );
+    s.fragmentShader =
+      "varying vec3 pelagicPos;\n" +
+      optics +
+      s.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+    outgoingLight=transport(outgoingLight,pelagicPos,.24+.76*max(0.,dot(normal,(viewMatrix*vec4(sun,0.)).xyz)));
+    #include <opaque_fragment>`
+      );
+    patch?.(s);
+  };
+  return mat;
+}
+export const material = (color: T.ColorRepresentation, roughness = 0.6) =>
+  immerse(new T.MeshStandardMaterial({ color, roughness }));
+export function ocean(scene: T.Scene) {
+  const sun = new T.DirectionalLight(0xfff6df, 3.8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, {
+    left: -16,
+    right: 16,
+    top: 16,
+    bottom: -16,
+    near: 0.2,
+    far: 76,
+  });
+  sun.shadow.normalBias = 0.025;
+  sun.shadow.bias = -0.00018;
+  scene.add(sun, sun.target, new T.HemisphereLight(0xc7f7ff, 0x90bad0, 1.68));
+  const dome = new T.Mesh(
+    new T.SphereGeometry(330, 32, 24),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      uniforms: water,
+      depthWrite: false,
+      vertexShader: `varying vec3 dir;
+ void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:
+        optics +
+        `
+ varying vec3 dir;
+ void main(){vec3 ray=normalize(dir);
+ gl_FragColor=vec4(mix(transport(vec3(0.),cameraPosition+ray*150.,0.),skyColor(ray),smoothstep(-.1,.09,cameraPosition.y)),1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ }`,
+    })
+  );
+  const surface = new T.Mesh(
+    new T.PlaneGeometry(340, 340, 300, 300).rotateX(-Math.PI / 2),
+    new T.ShaderMaterial({
+      side: T.DoubleSide,
+      uniforms: water,
+      transparent: true,
+      depthWrite: false,
+      vertexShader:
+        optics +
+        `
+ varying vec3 p;
+ void main(){p=(modelMatrix*vec4(position,1.)).xyz;p.y=swell(p.xz);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: optics + surfaceShader,
+    })
+  );
+  surface.renderOrder = 1;
+  const rng = random(345);
+  const plankton = new T.BufferGeometry();
+  plankton.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      Float32Array.from({ length: 12000 }, () => rng() * 20),
+      3
+    )
+  );
+  const motes = new T.Points(
+    plankton,
+    new T.ShaderMaterial({
+      uniforms: water,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader: `uniform float clockTime;
+ varying float alpha;
+ void main(){
+ vec3 p=mod(position+vec3(clockTime*.046,.06*sin(position.z+clockTime),clockTime*.019)-cameraPosition+10.,20.)-10.;
+ gl_Position=projectionMatrix*viewMatrix*vec4(p+cameraPosition,1.);
+ alpha=.32*smoothstep(.0,.8,-p.y-cameraPosition.y)*(1.-smoothstep(2.,10.,length(p)))*exp(min(0.,cameraPosition.y)*.038);
+ gl_PointSize=clamp((1.+mod(position.x,5.))/-gl_Position.z*2.,1.,6.);
+ }`,
+      fragmentShader: `varying float alpha;
+ void main(){gl_FragColor=vec4(.69,.96,1.,alpha*(1.-smoothstep(.1,.5,length(gl_PointCoord-.5))));}`,
+    })
+  );
+  motes.frustumCulled = false;
+  motes.renderOrder = 2;
+  scene.add(surface, dome, motes);
+  return (cam: T.Camera, time: number) => {
+    water.clockTime.value = time;
+    const p = cam.position;
+    surface.position.set(Math.round(p.x), 0, Math.round(p.z));
+    dome.position.copy(p);
+    sun.target.position.copy(p);
+    sun.position.copy(p).add(new V(15, 33, -16.5));
+  };
+}

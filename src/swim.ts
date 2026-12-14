@@ -1,0 +1,139 @@
+import * as T from "three";
+import { angle, clamp, damp, direction, V, type Vec } from "./math";
+import { collide } from "./terrain";
+import { diver } from "./diver";
+export const prefs = {
+  quality: 2,
+  resolution: 1,
+  distance: 3.68,
+  fov: 60,
+  sensitivity: 1,
+  clarity: 1,
+  volume: 0.5,
+  peaceful: false,
+  curiosity: 1,
+};
+export const keys = new Set<string>();
+export const held = (...names: string[]) => names.some((x) => keys.has(x));
+export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
+  const { body, animate } = diver(scene);
+  const p = body.position,
+    velocity = new V();
+  const state = {
+    p,
+    velocity,
+    body,
+    yaw: 0,
+    pitch: -0.12,
+    bearing: 0,
+    free: false,
+    aim: null as Vec | null,
+    hurt: 0,
+    health: 100,
+    effort: 0,
+  };
+  let tilt = 0,
+    roll = 0,
+    distance = prefs.distance;
+  function reset() {
+    p.set(0, -1.72, 0);
+    velocity.set(0, 0, 0);
+    Object.assign(state, {
+      yaw: 0,
+      pitch: -0.12,
+      bearing: 0,
+      health: 100,
+      free: false,
+      hurt: 0,
+      aim: null,
+    });
+    tilt = roll = 0;
+    body.rotation.set(0, 0, 0);
+  }
+  reset();
+  function update(dt: number, t: number) {
+    const steer = +held("KeyD", "ArrowRight") - +held("KeyA", "ArrowLeft");
+    const vertical =
+      +held("Space") - +held("ControlLeft", "ControlRight", "KeyQ");
+    const forward = held("KeyW", "ArrowUp"),
+      fast = held("ShiftLeft", "ShiftRight");
+    state.hurt = Math.max(0, state.hurt - dt * 1.4);
+    if (state.free) state.bearing += steer * dt * 1.45;
+    else state.yaw += steer * dt * 1.45;
+    const turn = state.free ? 0 : angle(state.yaw - state.bearing);
+    state.bearing += clamp(turn * 4, -3, 3) * dt;
+    const active = forward || !!vertical;
+    state.effort = active ? (fast ? 1 : 0.69) : 0.13;
+    const pulse = animate(
+      dt,
+      t,
+      state.effort,
+      angle(state.yaw - state.bearing),
+      state.aim,
+      state.hurt
+    );
+    const pitch = vertical
+      ? (forward ? 0.73 : 1.21) * vertical
+      : state.free
+      ? 0
+      : state.pitch;
+    const axis = direction(state.bearing, pitch);
+    if (!forward && vertical) axis.set(0, vertical, 0);
+    if (active)
+      velocity.addScaledVector(
+        axis,
+        dt * (fast ? 4.1 : 2.02) * (1 + 0.25 * pulse)
+      );
+    const brake = held("KeyS", "ArrowDown");
+    velocity.multiplyScalar(
+      Math.exp(-dt * (brake ? 4 : 0.27 + 0.39 * velocity.length()))
+    );
+    velocity.y += dt * (0.024 + 0.13 * Math.exp(-Math.abs(p.y) * 1.6));
+    p.addScaledVector(velocity, dt);
+    p.x += 0.045 * dt * sin(t * 0.32 + p.z * 0.1);
+    p.z += 0.031 * dt * cos(t * 0.5 + p.x * 0.15);
+    if (Math.hypot(p.x, p.z) > 235)
+      p.addScaledVector(
+        new V(-p.x, 0, -p.z).normalize(),
+        dt * clamp((Math.hypot(p.x, p.z) - 235) * 0.27, 0, 5)
+      );
+    const hit = collide(p, 0.51).normalize();
+    velocity.addScaledVector(hit, -Math.min(0, velocity.dot(hit)));
+    const top = -0.145 + 0.044 * sin(t * 1.25 + p.x * 0.72 + p.z * 1.23);
+    if (p.y > top) {
+      p.y = top;
+      velocity.y = Math.min(0, velocity.y);
+    }
+    const desired = active
+      ? pitch
+      : clamp(velocity.y * 0.49, -0.75, 0.75) + 0.086 * sin(t * 1.2);
+    tilt = damp(tilt, p.y > -0.42 && desired > 0 ? 0 : desired, 4, dt);
+    roll = damp(
+      roll,
+      clamp(-turn * 0.53, -0.47, 0.47) + 0.055 * pulse + state.hurt * 0.34,
+      5,
+      dt
+    );
+    body.rotation.set(tilt, -state.bearing, roll, "YXZ");
+    const focus = p.clone().add(new V(0, 0.23, 0));
+    const ray = direction(state.yaw, state.pitch).negate();
+    const maxDist = prefs.distance;
+    let limit = maxDist;
+    const probe = new V();
+    for (let d = 0.25; d < maxDist; d += 0.14) {
+      probe.copy(focus).addScaledVector(ray, d);
+      if (collide(probe, 0.19).lengthSq() > 0.00001) {
+        limit = Math.max(0.43, d - 0.17);
+        break;
+      }
+    }
+    distance = Math.min(limit, damp(distance, limit, 6, dt));
+    camera.position.copy(focus).addScaledVector(ray, distance);
+    camera.position.y += 0.026 * sin(t * 1.6);
+    collide(camera.position, 0.16);
+    camera.lookAt(focus);
+  }
+  return { state, update, reset };
+}
+const { sin, cos } = Math;
+export type Swimmer = ReturnType<typeof swim>["state"];
