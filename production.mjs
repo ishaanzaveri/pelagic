@@ -24,6 +24,16 @@ try {
   });
   const shot = (name) =>
     page.screenshot({ path: "qa-output/" + name + ".jpg", quality: 94 });
+  // Measure the browser's animation frame ceiling independently of WebGL.
+  const baseline = await page.evaluate(async () => {
+    const frame = () =>
+      new Promise((resolve) => requestAnimationFrame(resolve));
+    const start = await frame();
+    let end;
+    for (let n = 0; n < 45; n++) end = await frame();
+    return 45000 / (end - start);
+  });
+  console.log("Blank page FPS", baseline);
   await page.goto("http://127.0.0.1:4173/");
   await page.waitForSelector("#start:enabled");
   await page.waitForTimeout(1650);

@@ -15,12 +15,18 @@ void main(){
  vec3 exitRay=refract(r,-n,1.333);
  float f=pow(clamp(1.-abs(dot(n,r)),0.,1.),5.);
  float glint=pow(max(0.,dot(bounce,sun)),220.);
+ float air=smoothstep(-.08,.08,cameraPosition.y-swell(cameraPosition.xz));
+ vec3 c=vec3(0.);
+ if(air<1.){
  vec3 reflected=mix(vec3(.002,.032,.105),vec3(.065,.50,.65),clamp(.78+bounce.y*1.55,0.,1.));
  reflected+=vec3(.66,1.05,1.03)*pow(max(0.,dot(r,sun)),6.)*(.52+slope.x);
  vec3 under=mix(reflected,skyColor(exitRay),smoothstep(.01,.4,exitRay.y)*(1.-f));
+ c=transport(under,p,0.);
+ }
+ if(air>0.){
  vec3 above=skyColor(bounce)*mix(vec3(.19,.41,.53),vec3(.87,.94,1.),smoothstep(-.12,.45,bounce.y))+glint*vec3(7.,6.,4.);
- float air=smoothstep(-.08,.08,cameraPosition.y-swell(cameraPosition.xz));
- vec3 c=mix(transport(under,p,0.),above,air);
+ c=mix(c,above,air);
+ }
  gl_FragColor=vec4(c,.97-.36*smoothstep(.0,.35,exitRay.y));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
