@@ -53,7 +53,9 @@ export function instruments(state: Swimmer) {
   el("stop").classList.toggle("counting", !!dive.stop && inBand);
   el("stopStatus").textContent = dive.stop
     ? inBand
-      ? "Holding at 5 m"
+      ? "Hold · 4–6 m"
+      : depth < 4
+      ? "Go deeper · 4–6 m"
       : "Stop at 4–6 m"
     : dive.completed
     ? "Stop complete"

@@ -1,3 +1,5 @@
+import { cycleSeconds } from "./bubbles";
+import { mooringPoint, rules } from "./dive";
 import * as T from "three";
 import { clamp, type Vec } from "./math";
 import { prefs, type Swimmer } from "./swim";
@@ -30,6 +32,7 @@ export function sound() {
   const sea = bed(260),
     surf = bed(2400),
     breath = bed(820),
+    regulator = bed(1900),
     fins = bed(430);
   function call(
     source: Vec,
@@ -61,7 +64,9 @@ export function sound() {
     dolphin = 2,
     boat = 1,
     beat = 0,
-    reef = 0;
+    reef = 0,
+    nextBubble = 0,
+    alarm = 0;
   function update(
     camera: T.Camera,
     player: Swimmer,
@@ -87,8 +92,30 @@ export function sound() {
     );
     set(
       breath,
-      Math.max(0, 1 + player.p.y * 1.55) * (0.26 * Math.sin(t * 1.42) ** 2)
+      clamp(1 + player.p.y * 1.55, 0, 1) * (0.26 * Math.sin(t * 1.42) ** 2)
     );
+    const submerged = player.p.y < -rules.surface;
+    const scuba = player.dive.scuba && submerged;
+    const phase = t % cycleSeconds;
+    set(
+      regulator,
+      scuba ? 0.14 * Math.sin(Math.PI * Math.min(1, phase / 1.75)) ** 2 : 0
+    );
+    if (scuba && phase > 2 && phase < 3.55 && t >= nextBubble) {
+      call(
+        player.p,
+        215 + Math.random() * 160,
+        520 + Math.random() * 230,
+        0.092,
+        0.035
+      );
+      nextBubble = t + 0.038 + Math.random() * 0.105;
+    }
+    if (submerged && player.dive.air < 0.18 && t >= alarm) {
+      call(p, 684, 684, 0.16, 0.039);
+      call(p, 513, 513, 0.16, 0.035, 0.17);
+      alarm = t + 5;
+    }
     set(fins, player.effort ** 2 * (0.09 + 0.09 * Math.cos(t * 10)));
     if (t > whale) {
       const f = 87 + Math.random() * 54;
@@ -119,7 +146,7 @@ export function sound() {
       reef = t + 0.04 + Math.random() * 0.62;
     }
     if (t > boat) {
-      if (p.length() < 15) call(new T.Vector3(-4, 0, 4), 360, 120, 0.48, 0.035);
+      if (p.length() < 15) call(mooringPoint, 360, 120, 0.48, 0.035);
       boat = t + 2 + Math.random() * 4;
     }
     if (t > beat && fauna.near && !prefs.peaceful) {

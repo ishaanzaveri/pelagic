@@ -210,8 +210,10 @@ function limb(root: T.Group, s: number) {
     time: number,
     target: Vec | null,
     reach: number,
-    aboard: boolean
+    aboard: boolean,
+    scuba: boolean
   ) => {
+    fin.scale.set(scuba ? 1.15 : 1, 1, scuba ? 0.72 : 1);
     fin.visible = !aboard;
     if (aboard) {
       hip.rotation.set(0.05, s * 0.08, 0);
@@ -265,6 +267,161 @@ function limb(root: T.Group, s: number) {
     );
   };
 }
+// The harness and cylinder share the torso frame. The regulator turns
+// with the diver's head and the final hose section follows its socket.
+function scubaKit(body: T.Group, head: T.Group) {
+  const pack = joint(body, 0, 0, 0);
+  const yellow = material(0xffbb22, 0.43),
+    alloy = material(0xc9d8db, 0.31);
+  const cylinder = joint(pack, 0, 0.257, 0);
+  loft(cylinder, alloy, [
+    [-0.554, 0.006, 0.006],
+    [-0.544, 0.044, 0.044],
+    [-0.521, 0.077, 0.077],
+    [-0.485, 0.088, 0.088],
+    [0.064, 0.088, 0.088],
+    [0.087, 0.081, 0.081],
+    [0.095, 0.001, 0.001],
+  ]);
+  for (const [z, w, m] of [
+    [-0.495, 0.034, yellow],
+    [-0.34, 0.05, rubber],
+    [-0.095, 0.05, rubber],
+    [0.034, 0.013, yellow],
+    [0.063, 0.04, rubber],
+  ] as const) {
+    loft(cylinder, m, [
+      [z, 0.091, 0.091],
+      [z + w, 0.091, 0.091],
+    ]);
+  }
+  loft(cylinder, rubber, [
+    [0.074, 0.092, 0.092],
+    [0.102, 0.092, 0.092],
+    [0.103, 0.001, 0.001],
+  ]);
+  attach(
+    cylinder,
+    new T.CylinderGeometry(0.022, 0.022, 0.085, 16).rotateX(Math.PI / 2),
+    steel,
+    0,
+    0,
+    -0.563
+  );
+  attach(
+    cylinder,
+    new T.CylinderGeometry(0.026, 0.026, 0.123, 16).rotateZ(Math.PI / 2),
+    steel,
+    0,
+    0,
+    -0.592
+  );
+  attach(
+    cylinder,
+    new T.CylinderGeometry(0.032, 0.032, 0.04, 16).rotateZ(Math.PI / 2),
+    rubber,
+    -0.065,
+    0,
+    -0.592
+  );
+  for (const s of [-1, 1]) {
+    loft(
+      pack,
+      rubber,
+      [
+        [-0.56, 0.02, 0.02],
+        [-0.5, 0.064, 0.074],
+        [-0.28, 0.087, 0.092],
+        [-0.09, 0.085, 0.083],
+        [-0.04, 0.02, 0.02],
+      ],
+      s * 0.108,
+      0.105
+    );
+    pipe(
+      pack,
+      panel,
+      0.034,
+      [s * 0.09, 0.15, -0.39],
+      [s * 0.138, 0.086, -0.537],
+      [s * 0.145, -0.049, -0.553],
+      [s * 0.12, -0.114, -0.373],
+      [s * 0.129, -0.09, -0.18]
+    );
+    pipe(
+      pack,
+      trim,
+      0.006,
+      [s * 0.15, 0.162, -0.47],
+      [s * 0.173, 0.166, -0.28],
+      [s * 0.17, 0.153, -0.13]
+    );
+    attach(
+      pack,
+      new T.BoxGeometry(0.062, 0.039, 0.05),
+      steel,
+      s * 0.12,
+      -0.136,
+      -0.337
+    );
+  }
+  pipe(
+    pack,
+    yellow,
+    0.011,
+    [-0.022, 0.25, -0.586],
+    [-0.225, 0.19, -0.48],
+    [-0.246, 0.124, -0.158],
+    [-0.16, -0.085, -0.206]
+  );
+  attach(
+    pack,
+    new T.CylinderGeometry(0.04, 0.041, 0.034, 24),
+    yellow,
+    -0.16,
+    -0.11,
+    -0.206
+  );
+  const valve = joint(head, 0, -0.117, -0.125);
+  attach(valve, new T.CylinderGeometry(0.051, 0.049, 0.075, 28), rubber);
+  attach(valve, new T.CylinderGeometry(0.037, 0.037, 0.079, 28), steel);
+  attach(valve, new T.CylinderGeometry(0.027, 0.027, 0.083, 28), panel);
+  const hose = pipe(
+    pack,
+    rubber,
+    0.013,
+    [0.04, 0.25, -0.594],
+    [0.24, 0.21, -0.573],
+    [0.302, 0.046, -0.62],
+    [0.176, -0.1, -0.77],
+    [0, -0.11, -0.774]
+  );
+  const points = hose.geometry.attributes.position;
+  const original = points.array.slice();
+  const origin = new V(0, -0.11, -0.774);
+  const tip = new V();
+  return {
+    pack,
+    valve,
+    fit() {
+      head.updateMatrix();
+      tip.copy(valve.position).applyMatrix4(head.matrix);
+      tip.sub(origin);
+      for (let i = 0; i < points.count; i++) {
+        const t = Math.floor(i / 9) / 24;
+        const weight = T.MathUtils.smoothstep(t, 0.48, 1);
+        points.setXYZ(
+          i,
+          original[3 * i] + tip.x * weight,
+          original[3 * i + 1] + tip.y * weight,
+          original[3 * i + 2] + tip.z * weight
+        );
+      }
+      points.needsUpdate = true;
+    },
+  };
+}
+
 export function diver(scene: T.Scene) {
   const body = new T.Group();
   scene.add(body);
@@ -366,8 +523,9 @@ export function diver(scene: T.Scene) {
       [s * 0.083, 0.032, 0.008]
     );
   }
+  const snorkel = joint(head, 0, 0, 0);
   pipe(
-    head,
+    snorkel,
     rubber,
     0.014,
     [-0.018, -0.083, -0.127],
@@ -376,14 +534,21 @@ export function diver(scene: T.Scene) {
     [-0.116, 0.185, 0.067],
     [-0.107, 0.248, 0.136]
   );
-  pipe(head, trim, 0.015, [-0.11, 0.219, 0.108], [-0.107, 0.248, 0.136]);
+  pipe(snorkel, trim, 0.015, [-0.11, 0.219, 0.108], [-0.107, 0.248, 0.136]);
   const legs = [limb(body, -1), limb(body, 1)];
+  const kit = scubaKit(body, head);
   let phase = 0,
     power = 0.18,
     reach = 0,
     target: Vec | null = null;
   return {
     body,
+    regulator: kit.valve,
+    equip(scuba: boolean) {
+      kit.pack.visible = kit.valve.visible = scuba;
+      snorkel.visible = !scuba;
+      if (scuba) kit.fit();
+    },
     animate(
       dt: number,
       time: number,
@@ -411,7 +576,7 @@ export function diver(scene: T.Scene) {
         hurt * 0.28
       );
       for (const update of legs)
-        update(phase, power, time, target, reach, aboard);
+        update(phase, power, time, target, reach, aboard, kit.pack.visible);
       return sin(phase * 2) * power;
     },
   };

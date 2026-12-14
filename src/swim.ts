@@ -2,6 +2,7 @@ import * as T from "three";
 import { angle, clamp, damp, direction, V, type Vec } from "./math";
 import { collide, floor } from "./terrain";
 import { Dive, mooringPoint } from "./dive";
+import { bubbles, cycleSeconds } from "./bubbles";
 import { diver } from "./diver";
 export const prefs = {
   quality: 2,
@@ -17,7 +18,8 @@ export const prefs = {
 export const keys = new Set<string>();
 export const held = (...names: string[]) => names.some((x) => keys.has(x));
 export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
-  const { body, animate } = diver(scene);
+  const { body, animate, equip, regulator } = diver(scene);
+  const plume = bubbles(scene);
   const p = body.position,
     velocity = new V();
   const dive = new Dive();
@@ -77,6 +79,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
       state.aim,
       state.hurt
     );
+    equip(dive.scuba);
     if (!state.free) state.headingPitch = state.pitch;
     const pitch = vertical
       ? (forward ? 0.73 : 1.21) * vertical
@@ -86,13 +89,14 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     if (active)
       velocity.addScaledVector(
         axis,
-        dt * (fast ? 4.1 : 2.02) * (1 + 0.25 * pulse)
+        dt * (dive.scuba ? 0.77 : 1) * (fast ? 4.1 : 2.02) * (1 + 0.25 * pulse)
       );
     const brake = held("KeyS", "ArrowDown");
     velocity.multiplyScalar(
       Math.exp(-dt * (brake ? 4 : 0.27 + 0.39 * velocity.length()))
     );
-    velocity.y += dt * (0.024 + 0.13 * Math.exp(-Math.abs(p.y) * 1.6));
+    if (!dive.scuba)
+      velocity.y += dt * (0.024 + 0.13 * Math.exp(-Math.abs(p.y) * 1.6));
     p.addScaledVector(velocity, dt);
     p.x += 0.045 * dt * sin(t * 0.32 + p.z * 0.1);
     p.z += 0.031 * dt * cos(t * 0.5 + p.x * 0.15);
@@ -153,6 +157,7 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     collide(camera.position, 0.16);
     if (distance < 1.94) camera.position.y += 0.41 * (1.94 - distance);
     camera.lookAt(focus);
+    plume(regulator, dt, t % cycleSeconds, dive.scuba && p.y < -0.45);
   }
   function onDeck(t: number) {
     p.copy(mooringPoint);
@@ -160,8 +165,10 @@ export function swim(scene: T.Scene, camera: T.PerspectiveCamera) {
     p.z -= 2.18;
     velocity.set(0, 0, 0);
     state.effort = 0;
-    body.rotation.set(Math.PI / 2, -0.4, 0.02 * sin(t * 0.88), "YXZ");
+    body.rotation.set(Math.PI / 2, 0.92, 0.02 * sin(t * 0.88), "YXZ");
     animate(0, t, 0, 0, null, 0, true);
+    equip(dive.scuba);
+    plume(regulator, 0, 0, false);
     const fov = Math.tan((camera.fov * Math.PI) / 360);
     camera.position
       .copy(p)

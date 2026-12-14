@@ -199,7 +199,7 @@ export function ui(
       if (e.repeat) return;
       if (e.code === "Digit1") select("free");
       if (e.code === "Digit2") select("scuba");
-      if (e.code === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+      if (e.code === "Enter") {
         e.preventDefault();
         launch();
       }

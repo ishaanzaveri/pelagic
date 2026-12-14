@@ -97,7 +97,7 @@ async function start() {
         camera,
         renderer,
         step(n = 1) {
-          for (let i = 0; i < n; i++) tick(1 / 60);
+          if (!hud.mode.paused) for (let i = 0; i < n; i++) tick(1 / 60);
           render(1 / 60);
         },
         draw() {
