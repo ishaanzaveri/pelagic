@@ -1,5 +1,6 @@
 import { prefs, keys, type Swimmer } from "./swim";
 import { clamp } from "./math";
+import type { wildlife } from "./wildlife";
 import { sound } from "./audio";
 const el = (id: string) => document.getElementById(id)!;
 const format = (n: number) => String(Math.floor(n)).padStart(2, "0");
@@ -7,7 +8,7 @@ export function ui(
   canvas: HTMLCanvasElement,
   state: Swimmer,
   resize: () => void,
-  redirect: () => boolean
+  fauna: Awaited<ReturnType<typeof wildlife>>
 ) {
   const dialog = document.querySelector("dialog")!;
   const mode = {
@@ -16,7 +17,7 @@ export function ui(
     hud: true,
     audio: null as ReturnType<typeof sound> | null,
   };
-  let redirected = 0;
+  const { challenge } = fauna;
   let orbitX = 0,
     orbitY = 0;
   function showHUD() {
@@ -24,6 +25,7 @@ export function ui(
   }
   function pause() {
     keys.clear();
+    challenge.cancelHold();
     mode.paused = true;
     showHUD();
     mode.audio?.pause();
@@ -64,7 +66,7 @@ export function ui(
     ["Look around", "Drag"],
     ["Ascend · Descend", "Space · Ctrl or Q"],
     ["Power kick", "Shift"],
-    ["Redirect shark", "E"],
+    ["Redirect shark", "Hold E, release in teal"],
     ["Camera distance", "Scroll"],
     ["Free look · HUD", "C · H"],
     ["Pause", "Esc"],
@@ -156,7 +158,7 @@ export function ui(
       mode.hud = !mode.hud;
       showHUD();
     }
-    if (e.code === "KeyE" && redirect()) redirected = 1.25;
+    if (e.code === "KeyE") challenge.press();
     if (e.code === "KeyC") {
       state.free = !state.free;
       if (!state.free) {
@@ -168,8 +170,14 @@ export function ui(
       }
     }
   };
-  window.onkeyup = (e) => keys.delete(e.code);
-  window.onblur = () => keys.clear();
+  window.onkeyup = (e) => {
+    keys.delete(e.code);
+    if (e.code === "KeyE" && !mode.paused) fauna.release();
+  };
+  window.onblur = () => {
+    keys.clear();
+    challenge.cancelHold();
+  };
   document.onvisibilitychange = () => {
     if (document.hidden && mode.playing && !mode.paused) pause();
   };
@@ -191,8 +199,7 @@ export function ui(
     prefs.distance = clamp(prefs.distance + e.deltaY * 0.004, 2.2, 7);
     syncCamera();
   };
-  function update(t: number, dt: number, near: boolean) {
-    redirected -= dt;
+  function update(t: number) {
     el("depth").textContent = Math.max(0, -state.p.y).toFixed(1);
     el("timer").textContent = format(t / 60) + ":" + format(t % 60);
     el("health").textContent =
@@ -200,13 +207,27 @@ export function ui(
     el("look").hidden = !state.free;
     el("hurt").style.opacity = String(state.hurt * 0.68);
     const hint = el("hint");
-    hint.hidden = !near && t > 6 && redirected <= 0;
-    hint.textContent =
-      redirected > 0
-        ? "Redirected"
-        : near
-        ? "E  ·  Redirect shark"
-        : "W to swim   ·   Drag to look   ·   Esc for controls";
+    const game = el("challenge");
+    game.hidden = !challenge.active;
+    if (challenge.active) {
+      game.style.setProperty("--target", challenge.target * 100 + "%");
+      game.style.setProperty("--width", challenge.width * 100 + "%");
+      game.style.setProperty(
+        "--charge",
+        Math.min(100, challenge.charge * 100) + "%"
+      );
+      game.classList.toggle("aligned", challenge.aligned);
+      el("deadline").textContent = challenge.remaining.toFixed(1) + " s";
+      el("action").textContent = challenge.aligned
+        ? "Release E now"
+        : challenge.holding
+        ? "Release E in teal"
+        : "Hold E and release in teal";
+    }
+    hint.hidden = challenge.active || (t > 6 && !challenge.feedback);
+    hint.textContent = challenge.feedback
+      ? challenge.message
+      : "W to swim   ·   Drag to look   ·   Esc for controls";
   }
   return { mode, update, orbit };
 }

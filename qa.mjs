@@ -58,7 +58,14 @@ try {
     await step(15);
   await shot("approach");
   assert.equal((await state())[1], "close");
-  await key("e");
+  await page.keyboard.down("e");
+  await step(
+    await page.evaluate(() =>
+      Math.round((window.simulation.fauna.challenge.target + 0.13) * 1.55 * 60)
+    )
+  );
+  await shot("timing");
+  await page.keyboard.up("e");
   assert.equal((await state())[1], "redirect");
   await step(25);
   await shot("redirect");
@@ -152,11 +159,14 @@ try {
       a.p.set(0, -2, -2.8);
       a.yaw = Math.PI;
       a.pitch = 0;
-      a.change("close");
-      a.bold = true;
+      a.change("approach");
+      a.speed = 0.45;
+      a.turn = 0;
     });
   const health = () => page.evaluate(() => window.simulation.state.health);
   await encounter();
+  await step(1);
+  await key("e");
   await step(1);
   assert.equal(await health(), 100);
   await key("Escape");
@@ -164,6 +174,11 @@ try {
   await key("Escape");
   await encounter();
   await step(1);
+  await page.keyboard.down("e");
+  await step(7);
+  await page.keyboard.up("e");
+  await step(1);
+  await shot("bite");
   assert.equal(await health(), 80);
   await step(680);
   assert.ok((await health()) > 80);
@@ -171,7 +186,7 @@ try {
     window.simulation.state.health = 20;
   });
   await encounter();
-  await step(1);
+  await step(222);
   assert.equal(await health(), 100);
   await page.keyboard.down("Shift");
   await page.keyboard.down("w");

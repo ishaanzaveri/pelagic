@@ -1,3 +1,4 @@
+import { RedirectChallenge } from "./challenge";
 import * as T from "three";
 import { animal, model, species, type Species } from "./models";
 import {
@@ -20,6 +21,7 @@ type Mode =
   | "circle"
   | "approach"
   | "close"
+  | "bite"
   | "redirect"
   | "retreat";
 class Animal {
@@ -31,7 +33,7 @@ class Animal {
   space = 0.78 + rng() * 0.57;
   confidence = 0.1 + rng() * 0.2;
   side = rng() > 0.5 ? 1 : -1;
-  bold = false;
+
   yaw: number;
   pitch = 0;
   speed: number;
@@ -119,11 +121,23 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
   const group = new T.Group();
   scene.add(group);
   for (const a of all) group.add(a.rig.group);
+  const challenge = new RedirectChallenge();
   let candidate: Animal | null = null,
     touch: Animal | null = null,
     lastBite = -20;
-  function redirect() {
-    if (!candidate) return false;
+  function miss() {
+    if (!candidate) return;
+    candidate.change("bite");
+    challenge.end("Missed the redirect");
+    candidate = null;
+  }
+  function release() {
+    if (!candidate || !challenge.holding) return;
+    if (!challenge.aligned) {
+      miss();
+      return;
+    }
+    challenge.end("Shark redirected");
     candidate.change("redirect");
     candidate.side =
       Math.sign(
@@ -134,7 +148,15 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       ) || 1;
     touch = candidate;
     candidate = null;
-    return true;
+  }
+  function disengage() {
+    for (const a of all)
+      if (a.shark && a.mode !== "cruise") {
+        a.change("retreat");
+      }
+    candidate = touch = null;
+    player.aim = null;
+    challenge.end();
   }
   function title(t: number) {
     group.visible = false;
@@ -211,29 +233,53 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       if (d > 30 || age > 16) a.change("retreat");
       else if (age > (mode === "circle" ? 6 : 2.8) && d < 11) {
         if (
-          rng() < (mode === "circle" ? a.persistence : id < 3 ? 0.88 : 0.48)
+          rng() <
+          (mode === "circle"
+            ? a.persistence
+            : id < 3
+            ? 0.68 + a.confidence
+            : 0.28 + a.confidence)
         ) {
           a.change("approach");
-          a.bold = id < 3 && rng() < a.confidence;
         } else a.change(mode === "circle" ? "retreat" : "circle");
       }
-    } else if (mode === "approach" || mode === "close") {
-      goal.copy(player.p).addScaledVector(player.velocity, 0.35);
-      goal.y -= 0.15;
+    } else if (mode === "approach" || mode === "close" || mode === "bite") {
+      goal.copy(player.p).addScaledVector(player.velocity, 0.24);
+      goal.y -= 0.12;
       const nose = a.nose.distanceTo(player.p);
-      if (mode === "approach" && nose < 1.96) a.change("close");
-      if (
-        nose < (a.bold ? 0.73 : Math.min(0.97, a.space)) ||
-        age > 13 ||
-        d > 26 ||
-        (mode === "close" && age > 3.6)
-      ) {
-        if (a.bold && nose < 0.8 && !prefs.peaceful && t - lastBite > 5) {
+      if (mode === "approach") {
+        if (nose < 2.15) {
+          if (
+            candidate ||
+            touch ||
+            t - lastBite < 5 ||
+            all.some((other) => other.mode === "bite")
+          ) {
+            a.change("retreat");
+          } else {
+            candidate = a;
+            a.change("close");
+            challenge.begin(0.36 + 0.23 * rng());
+          }
+        } else if (age > 13 || d > 26) a.change("retreat");
+      } else if (mode === "close") {
+        if (nose > 3.35) {
+          challenge.end("Clear of the shark");
+          candidate = null;
+          a.change("retreat");
+        }
+      } else if (nose < 0.94 || age > 1.6 || nose > 3.4) {
+        if (nose < 0.94 && !prefs.peaceful) {
           player.hurt = 1;
           player.health -= 20;
+          player.velocity.addScaledVector(direction(a.yaw, a.pitch), 0.86);
           lastBite = t;
-        }
-        a.change(rng() < a.persistence ? "circle" : "retreat");
+          challenge.end("Shark bite  ·  −20 health");
+        } else
+          challenge.end(
+            prefs.peaceful ? "Missed  ·  Peaceful mode" : "Clear of the shark"
+          );
+        a.change("retreat");
       }
     } else if (
       mode === "redirect" &&
@@ -263,7 +309,8 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
   function update(dt: number, t: number) {
     group.visible = true;
     hero.group.visible = false;
-    candidate = null;
+    if (candidate && !prefs.curiosity) disengage();
+    if (challenge.advance(dt)) miss();
 
     for (const a of all) {
       const { p, goal, length, rig } = a,
@@ -271,19 +318,13 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       rig.group.visible = d < 85 * prefs.clarity;
       a.rest += dt;
       if (d > 55 && a.rest < 0.14) continue;
-      const step = a.rest;
+      const step = a.rest * (a.mode === "close" ? 0.26 : 1);
       a.rest = 0;
       a.age += step;
       const heading = direction(a.yaw, a.pitch);
       a.nose.copy(p).addScaledVector(heading, length * 0.49);
       behavior(a, step, t, d);
       const close = a.mode === "close";
-      if (
-        close &&
-        (!candidate ||
-          candidate.nose.distanceTo(player.p) > a.nose.distanceTo(player.p))
-      )
-        candidate = a;
       const away = a.mode === "redirect" || a.mode === "retreat";
       const steer = goal.clone().sub(p).normalize();
       if (!a.shark)
@@ -306,11 +347,12 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       for (const other of all) {
         if (other === a || p.distanceToSquared(other.p) > 100) continue;
         const diff = a.nose.clone().sub(other.p);
-        const sep = 1.1 + other.length * 0.42;
+        const sep = a.space + other.length * 0.42;
         if (diff.length() < sep) steer.addScaledVector(diff.normalize(), 1.5);
       }
       if (
         !close &&
+        a.mode !== "bite" &&
         !away &&
         a.mode !== "approach" &&
         a.nose.distanceTo(player.p) < 2.1
@@ -328,7 +370,14 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       );
       a.speed = damp(
         a.speed,
-        a.pace * (away ? 1.38 : close ? 0.68 : 1 + 0.12 * sin(t * 0.48 + a.id)),
+        a.pace *
+          (a.mode === "bite"
+            ? 2.1
+            : away
+            ? 1.38
+            : close
+            ? 0.68
+            : 1 + 0.12 * sin(t * 0.48 + a.id)),
         1.9,
         step
       );
@@ -371,14 +420,16 @@ export async function wildlife(scene: T.Scene, player: Swimmer) {
       );
     }
     if (touch && (touch.mode !== "redirect" || touch.age > 0.94)) touch = null;
-    if (t - lastBite > 10)
+    if (t - lastBite > 10 && !candidate && !all.some((a) => a.mode === "bite"))
       player.health = Math.min(100, player.health + dt * 0.85);
     player.aim = touch?.nose ?? null;
   }
   return {
     title,
     update,
-    redirect,
+    release,
+    challenge,
+    disengage,
     all,
     whale,
     dolphins,

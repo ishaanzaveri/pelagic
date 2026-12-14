@@ -42,7 +42,7 @@ async function start() {
   }
   resize();
   window.addEventListener("resize", resize);
-  const hud = ui(canvas, state, resize, fauna.redirect);
+  const hud = ui(canvas, state, resize, fauna);
   let time = 0,
     respawn = 0,
     diveTime = 0,
@@ -57,11 +57,12 @@ async function start() {
       update(dt, diveTime);
       fauna.update(dt, diveTime);
       if (state.health <= 0) {
+        fauna.disengage();
         reset();
         respawn = diveTime;
       }
       audio?.update(camera, state, fauna, diveTime);
-      hud.update(diveTime - respawn, dt, fauna.near);
+      hud.update(diveTime - respawn);
     } else {
       fauna.title(time);
       camera.position.set(
